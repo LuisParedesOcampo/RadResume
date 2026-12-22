@@ -18,6 +18,7 @@ Unscheduled interruptions in radical radiotherapy allow tumour cells to repopula
 
 *   **Strict RCR Compliance:** Uses the exact mathematical formulations from RCR Appendix B (Equation B), properly handling Overall Treatment Time (OTT) extensions, $T_{delay}$, and tumor repopulation ($K$ factors).
 *   **Suggested Clinical Presets:** Includes a comprehensive database of predefined radiobiological parameters (Category, $\alpha/\beta$, $K$, $T_{delay}$) for common treatment sites (e.g., Head & Neck, Prostate, Gastrointestinal, Palliative).
+*   **Full Treatment Calendar:** Builds the planned and the actual schedule day by day, with rest days and holidays, so OTT and the days needed by every option come from real dates.
 *   **Hierarchical Action Plans:** Suggests compensations following the clinical priority established by the RCR:
     1.  Linac Transfer / Weekend Treatments.
     2.  BID (Twice-a-day) Scheduling.
@@ -45,6 +46,15 @@ To run RadResume locally, you need Python installed on your system. Follow these
     ```bash
     streamlit run Interruptions.py
    
+## ✅ Tests
+
+The calculation engine (`engine.py`) is tested against the four worked examples in RCR Appendix B:
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest
+```
+
 ## 💻 How to Use
 1. **Select Protocol:** Open the left sidebar and select the "Treatment Site / Intent". The app will automatically load the RCR-recommended radiobiological parameters. You can override these in the "Advanced Radiobiology Parameters" expander if clinically justified.
 
@@ -52,7 +62,7 @@ To run RadResume locally, you need Python installed on your system. Follow these
 
 3. **Set Current Status:** Input how many fractions have already been delivered before the interruption.
 
-4. **Define the Gap:** Enter the date of the last delivered fraction and the expected restart date. Configure your department's standard rest days (e.g., weekends) and holidays.
+4. **Define the Gap:** Enter the dates of the first and last delivered fractions and the expected restart date. Configure your department's standard rest days (e.g., weekends) and mark which holidays the original plan did or did not include.
 
 5. **Calculate:** Click the "CALCULATE NEW PRESCRIPTION" button to view the precise OTT extension, BED metrics, and the hierarchical compensation tabs.
 

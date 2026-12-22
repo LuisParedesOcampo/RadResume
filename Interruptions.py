@@ -1,6 +1,8 @@
-import streamlit as st
-import math
 from datetime import date, timedelta
+
+import streamlit as st
+
+import engine
 
 # 1. Page Configuration (RadResume Identity)
 st.set_page_config(
@@ -35,7 +37,7 @@ st.sidebar.header("🧮 Radiobiological Settings")
 with st.sidebar:
     st.subheader("Clinical Protocol (Suggested Presets)")
 
-    # 1. Base de datos ampliada de "Preajustes Inteligentes"
+    # 1. Suggested presets
     protocol_presets = {
         "Head & Neck / Cervix / Lung (Fast SCC)": {
             "cat": 1, "ab": 10.0, "k": 0.9, "tdelay": 28
@@ -66,7 +68,7 @@ with st.sidebar:
         }
     }
 
-    # 2. Selector clínico principal
+    # 2. Main clinical selector
     selected_protocol = st.selectbox(
         "Select Treatment Site / Intent",
         list(protocol_presets.keys()),
@@ -74,33 +76,33 @@ with st.sidebar:
     )
     st.caption("* Note: K estimated by extrapolation for these sites — limited direct RCR evidence.")
 
-    # Cargar los datos del preset seleccionado
+    # Load the selected preset
     preset = protocol_presets[selected_protocol]
     cat_labels = {1: "Category 1 (Fast)", 2: "Category 2 (Standard)", 3: "Category 3 (Palliative)"}
     rcr_category_num = preset['cat']
 
 
 
-    # 4. DIVULGACIÓN PROGRESIVA: Ocultar los parámetros complejos editables
+    # 3. Advanced parameters, hidden by default
     with st.expander("⚙️ Modify selected Radiobiology Parameters"):
         st.caption("Override default RCR values if clinically justified.")
 
         rcr_category_num = st.number_input("RCR Category", min_value=1, max_value=3, value=preset['cat'])
-        alfa_beta = st.number_input("Tumour α/β (Gy)", min_value=1.0, value=preset['ab'], step=0.5)
-        factor_k = st.number_input("K Factor (Gy/day)", min_value=0.0, value=preset['k'], step=0.1)
+        tumour_ab = st.number_input("Tumour α/β (Gy)", min_value=1.0, value=preset['ab'], step=0.5)
+        k_factor = st.number_input("K Factor (Gy/day)", min_value=0.0, value=preset['k'], step=0.1)
         t_delay = st.number_input("T_delay (Days)", min_value=0, value=preset['tdelay'], step=1)
 
         st.divider()
         st.caption("Normal Tissue (OARs)")
-        AB_NORMAL = st.number_input("Normal Tissue α/β (Gy)", min_value=1.0, value=3.0, step=0.5)
+        normal_ab = st.number_input("Normal Tissue α/β (Gy)", min_value=1.0, value=3.0, step=0.5)
 
-    # 3. Transparencia Clínica: Mostrar los parámetros asumidos en un cuadro informativo
+    # 4. Always show the parameters in use
     st.info(f"""
         **{cat_labels[rcr_category_num]}**
-        - **Tumour α/β:** {alfa_beta} Gy
-        - **Loss (K):** {factor_k} Gy/day
+        - **Tumour α/β:** {tumour_ab} Gy
+        - **Loss (K):** {k_factor} Gy/day
         - **T_delay:** {t_delay} days
-        - **OARs α/β:** {AB_NORMAL} Gy
+        - **OARs α/β:** {normal_ab} Gy
         """)
 
     st.divider()
@@ -109,6 +111,31 @@ with st.sidebar:
 # =============================================================
 # 3. MAIN WINDOW: CLINICAL DATA (Single Column)
 # =============================================================
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def format_date(day):
+    return day.strftime("%a %d %b %Y")
+
+
+def holiday_selector(label, key, first_day, last_day, rest_weekdays, help_text):
+    """Multiselect of dates. Dates already chosen stay available if the range moves."""
+    chosen = set(st.session_state.get(key, []))
+    in_range = {
+        first_day + timedelta(days=i)
+        for i in range((last_day - first_day).days + 1)
+        if (first_day + timedelta(days=i)).weekday() not in rest_weekdays
+    }
+    return frozenset(
+        st.multiselect(label, options=sorted(in_range | chosen), format_func=format_date, key=key, help=help_text)
+    )
+
+
+# Dates live in session state so that no other field can reset them.
+st.session_state.setdefault("start_date", None)
+st.session_state.setdefault("last_fraction_date", date.today())
+st.session_state.setdefault("restart_date", date.today() + timedelta(days=1))
+
 col_input, col_space, col_results = st.columns([1.2, 0.1, 1.2])
 
 with col_input:
@@ -120,12 +147,12 @@ with col_input:
         col_p1, col_p2 = st.columns(2)
 
         with col_p1:
-            dosis_total = st.number_input("Total Prescribed Dose (Gy)", min_value=0.1, value=60.0, step=1.0)
-            total_fracciones = st.number_input("Total number of fractions", min_value=1, value=30, step=1)
+            total_dose = st.number_input("Total Prescribed Dose (Gy)", min_value=0.1, value=60.0, step=1.0)
+            total_fractions = st.number_input("Total number of fractions", min_value=1, value=30, step=1)
 
         with col_p2:
-            dosis_por_fraccion = dosis_total / total_fracciones
-            st.number_input("Dose per Fraction (Gy)", value=float(dosis_por_fraccion), disabled=True,
+            dose_per_fraction = total_dose / total_fractions
+            st.number_input("Dose per Fraction (Gy)", value=float(dose_per_fraction), disabled=True,
                             help="Calculated automatically: Total Dose / Total Fractions")
 
     st.write("")
@@ -133,58 +160,36 @@ with col_input:
     # 2. Current Status
     with st.container():
         st.markdown("### 2. Current Status")
-        default_delivered = min(10, int(total_fracciones))
-        fracciones_dadas = st.number_input("Fractions already delivered", min_value=0, max_value=int(total_fracciones),
-                                           value=default_delivered)
+        # No max_value here: tying it to the total makes Streamlit reset this field
+        # to its default whenever the total changes. The engine validates the range.
+        delivered_fractions = st.number_input("Fractions already delivered", min_value=1, value=10, step=1)
 
     st.write("")
 
     # 3. Interruption Details
     with st.container():
         st.markdown("### 3. Interruption Details")
-        f1 = st.date_input("Date of last fraction delivered", value=date.today())
-        f2 = st.date_input("Expected restart date", value=date.today() + timedelta(days=1))
+        start_date = st.date_input("Date of first fraction delivered", key="start_date",
+                                   help="Overall treatment time is counted from this date.")
+        last_fraction_date = st.date_input("Date of last fraction delivered", key="last_fraction_date")
+        restart_date = st.date_input("Expected restart date", key="restart_date")
+        treat_on_rest_days = st.checkbox(
+            "Treat on rest days (weekends) after the gap",
+            help="Uses every day from the restart date, including weekends, until the course is complete.")
 
         with st.expander("⚙️ Department Configuration (Rest Days & Holidays)"):
-            dias_descanso = st.multiselect(
-                "Standard machine rest days",
-                options=["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-                default=["Saturday", "Sunday"]
-            )
-            trabaja_festivos = st.radio("Does the department work on holidays?", ["Yes", "No"], index=1,
-                                        horizontal=True)
-            if trabaja_festivos == "No":
-                festivos = st.number_input("Holidays during the gap", min_value=0, value=0, step=1)
-            else:
-                festivos = 0
+            rest_days = st.multiselect("Standard machine rest days", options=WEEKDAYS, default=["Saturday", "Sunday"])
+            rest_weekdays = frozenset(WEEKDAYS.index(d) for d in rest_days)
 
-        # EXACT RCR LOGIC (OTT EXTENSION)
-        dias_naturales = (f2 - f1).days
-        day_map = {"Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3, "Friday": 4, "Saturday": 5, "Sunday": 6}
-        dias_descanso_num = [day_map[d] for d in dias_descanso]
-
-        fecha_reinicio_planificada = f1 + timedelta(days=1)
-        while fecha_reinicio_planificada.weekday() in dias_descanso_num:
-            fecha_reinicio_planificada += timedelta(days=1)
-
-        dias_retraso_biologico = max(0, (f2 - fecha_reinicio_planificada).days)
-
-        turnos_perdidos = 0
-        if dias_naturales > 0:
-            for i in range(1, dias_naturales):
-                eval_day = f1 + timedelta(days=i)
-                if eval_day.weekday() not in dias_descanso_num:
-                    turnos_perdidos += 1
-
-            turnos_perdidos = max(0, turnos_perdidos - festivos)
-
-            if turnos_perdidos == 0 and dias_retraso_biologico == 0:
-                st.success("✅ The gap corresponds to standard rest/holidays. No turns or biological days lost.")
-            else:
-                st.info(f"Sessions (turns) to recover: **{turnos_perdidos}** \n\n"
-                        f"Biological prolongation (OTT): **{dias_retraso_biologico} days**")
-        elif dias_naturales < 0:
-            st.error("Error: Restart date must be after the last fraction.")
+            first_day = min(start_date or last_fraction_date, last_fraction_date)
+            last_day = max(last_fraction_date, restart_date) + timedelta(weeks=26)
+            planned_holidays = holiday_selector(
+                "Holidays already included in the original plan", "planned_holidays", first_day, last_day,
+                rest_weekdays, "Closed days the prescribed schedule already allowed for. They are not a delay.")
+            unplanned_holidays = holiday_selector(
+                "Holidays NOT included in the original plan", "unplanned_holidays", first_day, last_day,
+                rest_weekdays, "Closed days that interrupt the prescribed schedule. They count as missed sessions "
+                               "(RCR Section 4.1.2).") - planned_holidays
 
     st.write("")
 
@@ -193,115 +198,117 @@ with col_input:
         st.markdown("### 4. Clinical Intent")
         c1, c2 = st.columns(2)
         with c1:
-            es_paliativo = st.checkbox("Palliative intent", value=(rcr_category_num == 3),
-                                       disabled=(rcr_category_num == 3))
+            is_palliative = st.checkbox("Palliative intent", value=(rcr_category_num == 3),
+                                        disabled=(rcr_category_num == 3))
         with c2:
-            es_sabr = st.checkbox("SABR / SRS Treatment", help="Accelerated scheduling is contraindicated for SABR.")
+            is_sabr = st.checkbox("SABR / SRS Treatment", help="Accelerated scheduling is contraindicated for SABR.")
+
+    inputs = engine.CourseInputs(
+        total_dose=total_dose,
+        total_fractions=int(total_fractions),
+        delivered_fractions=int(delivered_fractions),
+        start_date=start_date,
+        last_fraction_date=last_fraction_date,
+        restart_date=restart_date,
+        tumour_ab=tumour_ab,
+        k_factor=k_factor,
+        t_delay=int(t_delay),
+        normal_ab=normal_ab,
+        rest_weekdays=rest_weekdays,
+        planned_holidays=planned_holidays,
+        unplanned_holidays=unplanned_holidays,
+        treat_on_rest_days=treat_on_rest_days,
+    )
+    errors = engine.validate(inputs)
+    result = None if errors else engine.calculate(inputs)
+
+    if result:
+        if result.missed_sessions == 0 and result.ott_extension == 0:
+            st.success("✅ No treatment sessions missed and no extension of the overall treatment time.")
+        else:
+            st.info(f"Missed sessions in this gap: **{result.missed_sessions}** \n\n"
+                    f"Extension of overall treatment time (OTT) if no action is taken: **{result.ott_extension} days** "
+                    f"(finish {format_date(result.unchanged.end_date)} instead of {format_date(result.planned_end_date)})")
+        mismatch = engine.delivery_mismatch(inputs)
+        if mismatch > 0:
+            st.warning(f"⚠️ There are {mismatch} more treatment day(s) between the first and last fraction than "
+                       f"fractions delivered. Check the dates. If sessions were missed earlier in the course, "
+                       f"their delay is already included in this calculation.")
+        elif mismatch < 0:
+            st.warning(f"⚠️ {-mismatch} more fraction(s) delivered than treatment days between the first and last "
+                       f"fraction. Check the dates, unless some were given twice daily or on rest days.")
 
     st.write("")
-    calcular = st.button("CALCULATE NEW PRESCRIPTION", use_container_width=True, type="primary")
+    if st.button("CALCULATE NEW PRESCRIPTION", use_container_width=True, type="primary"):
+        st.session_state["calculated_for"] = (inputs, selected_protocol, rcr_category_num, is_palliative, is_sabr)
 
 # =============================================================
 # 4. MAIN WINDOW: RESULTS
 # =============================================================
+
+
+def show_normal_tissue_check(option):
+    """Whole-course normal tissue BED against the prescription (RCR Appendix B, Example 3)."""
+    excess = option.normal_bed_excess_pct
+    if excess > 5:
+        st.error(
+            f"🚫 **NORMAL TISSUE TOLERANCE WARNING:** Whole-course normal tissue BED is **{excess:.1f}%** above the prescribed value. Review with clinical team before prescribing (RCR Appendix B, Step 6).")
+    elif excess >= 0.05:
+        st.warning(
+            f"⚠️ Whole-course normal tissue BED is **{excess:.1f}%** above the prescribed value. Consider splitting the difference as per RCR Example 3.")
+
+
+def describe_tumour_difference(option):
+    difference = option.tumour_bed_difference
+    if abs(difference) < 0.005:
+        return "Tumour BED matches the prescribed value."
+    return f"Tumour BED **{'excess' if difference > 0 else 'deficit'}: {abs(difference):.2f} Gy**."
+
+
 with col_results:
-    if calcular and dias_naturales >= 0:
+    calculated_for = st.session_state.get("calculated_for")
+    is_current = calculated_for == (inputs, selected_protocol, rcr_category_num, is_palliative, is_sabr)
+
+    # Results stay on screen across reruns (such as the report download) and are
+    # hidden as soon as any input differs from the ones they were calculated for.
+    if calculated_for and is_current and errors:
+        for message in errors:
+            st.error(message)
+
+    elif calculated_for and is_current:
+        remaining = inputs.remaining_fractions
+        extension = result.ott_extension
 
         # --- MAJOR 4: Priority Action Alert ---
-        if dias_retraso_biologico > 2 and not es_paliativo:
+        if extension > 2 and not is_palliative:
             st.error(
-                f"🔴 **RCR PRIORITY ACTION:** OTT prolongation of **{dias_retraso_biologico} days** exceeds the 2-day standard. Immediate compensation required. Transfer to matched linac is the preferred first option (RCR Section 5.1).")
-        elif dias_retraso_biologico in [1, 2] and not es_paliativo:
+                f"🔴 **RCR PRIORITY ACTION:** OTT prolongation of **{extension} days** exceeds the 2-day standard. Immediate compensation required. Transfer to matched linac is the preferred first option (RCR Section 5.1).")
+        elif extension in [1, 2] and not is_palliative:
             st.warning(
-                f"⚠️ OTT prolonged by {dias_retraso_biologico} day(s). Compensation recommended per RCR guidelines.")
+                f"⚠️ OTT prolonged by {extension} day(s). Compensation recommended per RCR guidelines.")
 
         st.subheader("🎯 Compensation Options")
-
-
-        # =========================================================
-        # --- CRITICAL 2: EXACT MATHEMATICAL LOGIC (FINAL FIX) ----
-        # =========================================================
-
-        # ── Función de tiempo calendario correcta ─────────────────────────────
-        def T_calendario(n_fx):
-            """Días entre primera y última fracción en esquema L-V sin interrupciones"""
-            if n_fx <= 0:
-                return 0
-            semanas = (n_fx - 1) // 5
-            resto = (n_fx - 1) % 5
-            return semanas * 7 + resto
-
-
-        # ── Parámetros de tiempo ─────────────────────────────────
-        T_original = T_calendario(total_fracciones)
-        T_total = T_original + dias_retraso_biologico
-        frac_originales_que_faltaban = total_fracciones - fracciones_dadas
-
-
-        # ── BED tumoral — Ecuación B del Appendix B ──────────────
-        def bed_tumour(n_fx, d, ab, k, T, T_del):
-            physical = n_fx * d * (1 + d / ab)
-            repop = k * max(0.0, T - T_del)
-            return physical - repop
-
-
-        # BED10 del plan completo prescrito
-        BED10_prescrito = bed_tumour(total_fracciones, dosis_por_fraccion, alfa_beta, factor_k, T_original, t_delay)
-
-        # Despejando BED físico post-gap necesario (Eq. B Appendix B)
-        bed_fisico_postgap_needed = (
-                BED10_prescrito
-                + factor_k * max(0.0, T_total - t_delay)
-                - fracciones_dadas * dosis_por_fraccion * (1 + dosis_por_fraccion / alfa_beta)
-        )
-        bed_fisico_postgap_needed = max(0.0, bed_fisico_postgap_needed)
-
-        # Fracciones necesarias manteniendo misma dosis por fracción
-        bed_frac = dosis_por_fraccion * (1 + dosis_por_fraccion / alfa_beta)
-        n_restante_raw = bed_fisico_postgap_needed / bed_frac if bed_frac > 0 else 0
-        n_restante_final = round(n_restante_raw)
-        fracciones_extra = n_restante_final - frac_originales_que_faltaban
-
-        # Diferencia de BED por redondeo
-        bed_fisico_total = (
-                fracciones_dadas * dosis_por_fraccion * (1 + dosis_por_fraccion / alfa_beta)
-                + n_restante_final * dosis_por_fraccion * (1 + dosis_por_fraccion / alfa_beta)
-        )
-        BED10_final = bed_fisico_total - factor_k * max(0.0, T_total - t_delay)
-        diff_bed = BED10_final - BED10_prescrito
-
-        # Variables exclusivas para mostrar en el reporte de auditoría
-        T_pregap_reporte = T_calendario(fracciones_dadas)
-        BED10_pregap_reporte = bed_tumour(fracciones_dadas, dosis_por_fraccion, alfa_beta, factor_k, T_pregap_reporte,
-                                          t_delay)
-
-        # --- MAJOR 1: NORMAL TISSUE BED3 CALCULATION ---
-        bed3_frac = dosis_por_fraccion * (1 + dosis_por_fraccion / AB_NORMAL)
-        bed3_prescribed = total_fracciones * bed3_frac
-        bed3_delivered = fracciones_dadas * bed3_frac
-        bed3_remaining = bed3_prescribed - bed3_delivered
-
         st.write("")
 
         # --- CLINICAL LOGIC: PALLIATIVE VS RADICAL ---
-        if es_paliativo:
+        if is_palliative:
             st.markdown(f"""
             <div style="background-color:#fff3e0; padding:20px; border-radius:10px; border-left: 5px solid #e65100;">
                 <h4 style="margin:0; color:#e65100;">Action Plan (Palliative):</h4>
-                <p style="margin-top:10px; color:#333;">Complete the original {frac_originales_que_faltaban} pending fractions.</p>
+                <p style="margin-top:10px; color:#333;">Complete the original {remaining} pending fractions.</p>
             </div>
             """, unsafe_allow_html=True)
 
-            if dias_retraso_biologico > 7:
+            if extension > 7:
                 st.warning(
-                    f"⚠️ **RCR Category 3:** Prolongation of {dias_retraso_biologico} days exceeds the 7-day threshold. Compensation may be required (RCR Section 3.3). Clinical judgement required — consider hypofractionation options.")
+                    f"⚠️ **RCR Category 3:** Prolongation of {extension} days exceeds the 7-day threshold. Compensation may be required (RCR Section 3.3). Clinical judgement required — consider hypofractionation options.")
             else:
                 st.success(
-                    f"✅ **RCR Category 3:** Prolongation of {dias_retraso_biologico} days is within acceptable range. No extra compensation strictly required.")
+                    f"✅ **RCR Category 3:** Prolongation of {extension} days is within acceptable range. No extra compensation strictly required.")
 
         else:
             # --- PREFERRED CLINICAL OPTION (PERMANENT BANNER) ---
-            st.markdown(f"""
+            st.markdown("""
             <div style="background-color:#e8f5e9; padding:15px; border-radius:8px; border-left: 5px solid #2e7d32; margin-bottom: 20px;">
                 <h4 style="margin:0; color:#2e7d32;">🥇 Primary RCR Recommendation: Linac Transfer</h4>
                 <p style="margin:5px 0 0 0; font-size:0.95em; color:#333;">
@@ -316,120 +323,137 @@ with col_results:
             tab1, tab2, tab3 = st.tabs(["1️⃣ BID Scheduling", "2️⃣ Exact Dose Adjustment", "⚠️ 3️⃣ Add Fractions"])
 
             with tab1:
-                if es_sabr:
+                bid = result.bid
+                if is_sabr:
                     st.error(
                         "🚫 **BID CONTRAINDICATED:** Accelerated scheduling is not appropriate for SABR. Treatment on non-consecutive days should resume after any delay (RCR Section 5.5).")
-                elif dosis_por_fraccion > 2.2:
+                elif dose_per_fraction > 2.2:
                     st.error(
-                        f"🚫 **BID NOT RECOMMENDED:** Current fraction size is {dosis_por_fraccion:.2f} Gy, exceeding the RCR limit of 2.2 Gy for twice-daily treatment (RCR 4th Ed., Section 5.2). Risk of incomplete repair.")
-                elif turnos_perdidos > 0:
-                    if turnos_perdidos <= frac_originales_que_faltaban:
-                        st.markdown(f"""
-                        <div style="background-color:#e1f5fe; padding:15px; border-radius:8px; border-left: 5px solid #01579b;">
-                            <h4 style="margin:0; color:#01579b;">Acceleration Protocol: BID</h4>
-                            <h3 style="margin:5px 0; color:#01579b;">Deliver: {turnos_perdidos} BID session(s)</h3>
-                        </div>
-                        """, unsafe_allow_html=True)
-                        st.info(
-                            f"📅 **Action:** Deliver the remaining {frac_originales_que_faltaban} fractions without adding extra days. Schedule **{turnos_perdidos}** of these days as BID. Minimum 6-hour interval required (RCR Section 5.2).")
-                    else:
-                        st.error(
-                            f"⚠️ **Not feasible:** You need to recover {turnos_perdidos} turns, but only have {frac_originales_que_faltaban} fractions left.")
+                        f"🚫 **BID NOT RECOMMENDED:** Current fraction size is {dose_per_fraction:.2f} Gy, exceeding the RCR limit of 2.2 Gy for twice-daily treatment (RCR 4th Ed., Section 5.2). Risk of incomplete repair.")
+                elif bid.bid_days == 0:
+                    st.success(
+                        "The remaining fractions fit before the original end date with one fraction per day. BID scheduling is not required.")
+                elif bid.feasible:
+                    st.markdown(f"""
+                    <div style="background-color:#e1f5fe; padding:15px; border-radius:8px; border-left: 5px solid #01579b;">
+                        <h4 style="margin:0; color:#01579b;">Acceleration Protocol: BID</h4>
+                        <h3 style="margin:5px 0; color:#01579b;">Deliver: {bid.bid_days} BID day(s)</h3>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    st.info(
+                        f"📅 **Action:** Deliver the remaining {remaining} fractions on the {bid.available_days} treatment day(s) left until the original end date ({format_date(result.planned_end_date)}). Give two fractions on **{bid.bid_days}** of those days. Minimum 6-hour interval required (RCR Section 5.2).")
                 else:
-                    st.success("No physical turns were lost. BID scheduling is not required.")
+                    st.error(
+                        f"⚠️ **Not feasible:** {remaining} fractions remain, but only {bid.available_days} treatment day(s) are left until the original end date ({format_date(result.planned_end_date)}). Two fractions per day would deliver at most {2 * bid.available_days}. Evaluate the other options.")
 
             with tab2:
-                if n_restante_final > 0:
-                    a = n_restante_final / alfa_beta
-                    b = n_restante_final
-                    c = -bed_fisico_postgap_needed
-                    discriminant = (b ** 2) - (4 * a * c)
-
-                    if discriminant >= 0:
-                        exact_dose = (-b + math.sqrt(discriminant)) / (2 * a)
-
-                        st.markdown(f"""
-                        <div style="background-color:#f3e5f5; padding:15px; border-radius:8px; border-left: 5px solid #6a1b9a;">
-                            <h4 style="margin:0; color:#6a1b9a;">Precision Protocol: Adjust Dose</h4>
-                            <h3 style="margin:5px 0; color:#6a1b9a;">Deliver: {n_restante_final} fx of {exact_dose:.2f} Gy</h3>
-                        </div>
-                        """, unsafe_allow_html=True)
-
-                        if exact_dose > 2.5:
-                            st.warning(
-                                f"⚠️ **Caution:** Proposed fraction dose is {exact_dose:.2f} Gy. RCR Example 3 warns this may significantly increase late normal tissue effects.")
-
-                        bed3_proposed_tab2 = n_restante_final * exact_dose * (1 + exact_dose / AB_NORMAL)
-                        excess_pct_tab2 = ((
-                                                       bed3_proposed_tab2 - bed3_remaining) / bed3_remaining * 100) if bed3_remaining > 0 else 0
-
-                        if excess_pct_tab2 > 5:
-                            st.error(
-                                f"🚫 **NORMAL TISSUE TOLERANCE WARNING:** Proposed scheme exceeds remaining BED₃ by **{excess_pct_tab2:.1f}%**. Review with clinical team before prescribing (RCR Appendix B, Step 3).")
-                        elif excess_pct_tab2 > 0:
-                            st.warning(
-                                f"⚠️ Normal tissue BED₃ slightly exceeded by **{excess_pct_tab2:.1f}%**. Consider splitting the difference as per RCR Example 3.")
+                adjusted = result.dose_adjustment
+                if adjusted is result.unchanged:
+                    st.success("No loss of tumour BED. The original dose per fraction can be kept.")
                 else:
-                    st.error("No remaining fractions available to adjust.")
+                    st.markdown(f"""
+                    <div style="background-color:#f3e5f5; padding:15px; border-radius:8px; border-left: 5px solid #6a1b9a;">
+                        <h4 style="margin:0; color:#6a1b9a;">Precision Protocol: Adjust Dose</h4>
+                        <h3 style="margin:5px 0; color:#6a1b9a;">Deliver: {adjusted.fractions} fx of {adjusted.dose_per_fraction:.2f} Gy</h3>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    st.info(
+                        f"📅 One fraction per treatment day, finishing {format_date(adjusted.end_date)}. Overall treatment time: {adjusted.overall_time} days (prescribed: {result.planned_overall_time}).")
+
+                    if adjusted.dose_per_fraction > 2.5:
+                        st.warning(
+                            f"⚠️ **Caution:** Proposed fraction dose is {adjusted.dose_per_fraction:.2f} Gy. RCR Example 3 warns this may significantly increase late normal tissue effects.")
+                    show_normal_tissue_check(adjusted)
 
             with tab3:
-                st.markdown(f"""
-                <div style="background-color:#fff3e0; padding:15px; border-radius:8px; border-left: 5px solid #e65100;">
-                    <h4 style="margin:0; color:#e65100;">Standard Protocol: Add Fractions</h4>
-                    <p style="margin:5px 0 10px 0; font-size:0.9em; color:#333;">Extends the overall treatment time. Least preferred option.</p>
-                    <ul style="margin-bottom:10px; font-size:1.0em; color:#333;">
-                        <li>Original fractions pending: <b>{frac_originales_que_faltaban}</b></li>
-                        <li>Extra fractions to add: <b style="color:#d32f2f;">+{fracciones_extra}</b></li>
-                    </ul>
-                    <h3 style="margin:5px 0; color:#e65100;">Total remaining: {n_restante_final} fx of {dosis_por_fraccion:.2f} Gy</h3>
-                </div>
-                """, unsafe_allow_html=True)
-
-                if fracciones_extra > 0:
-                    st.info(f"🔄 Integer rounding creates a tumor biological excess of **{diff_bed:+.2f} Gy BED**.")
-                elif fracciones_extra == 0 and turnos_perdidos > 0:
-                    st.success(
-                        f"✅ Loss is too small to justify an extra fraction. Tumor deficit: **{diff_bed:.2f} Gy BED**.")
-
-                bed3_proposed_tab3 = n_restante_final * dosis_por_fraccion * (1 + dosis_por_fraccion / AB_NORMAL)
-                excess_pct_tab3 = (
-                            (bed3_proposed_tab3 - bed3_remaining) / bed3_remaining * 100) if bed3_remaining > 0 else 0
-
-                if excess_pct_tab3 > 5:
+                added = result.added_fractions
+                if added is None:
                     st.error(
-                        f"🚫 **NORMAL TISSUE TOLERANCE WARNING:** Exceeds remaining BED₃ by **{excess_pct_tab3:.1f}%**. Review with clinical team.")
-                elif excess_pct_tab3 > 0:
-                    st.warning(f"⚠️ Normal tissue BED₃ slightly exceeded by **{excess_pct_tab3:.1f}%**.")
+                        "🚫 **Not achievable:** Adding fractions of the original size cannot restore the tumour BED, because each extra day loses as much as it gains. Evaluate the other options.")
+                else:
+                    st.markdown(f"""
+                    <div style="background-color:#fff3e0; padding:15px; border-radius:8px; border-left: 5px solid #e65100;">
+                        <h4 style="margin:0; color:#e65100;">Standard Protocol: Add Fractions</h4>
+                        <p style="margin:5px 0 10px 0; font-size:0.9em; color:#333;">Extends the overall treatment time. Least preferred option.</p>
+                        <ul style="margin-bottom:10px; font-size:1.0em; color:#333;">
+                            <li>Original fractions pending: <b>{remaining}</b></li>
+                            <li>Extra fractions to add: <b style="color:#d32f2f;">+{added.fractions - remaining}</b></li>
+                        </ul>
+                        <h3 style="margin:5px 0; color:#e65100;">Total remaining: {added.fractions} fx of {dose_per_fraction:.2f} Gy</h3>
+                    </div>
+                    """, unsafe_allow_html=True)
+                    st.info(
+                        f"📅 One fraction per treatment day, finishing {format_date(added.end_date)}. Overall treatment time: {added.overall_time} days (prescribed: {result.planned_overall_time}).\n\n"
+                        f"🔄 Closest whole number of fractions. {describe_tumour_difference(added)}")
+                    show_normal_tissue_check(added)
+
         # =========================================================
-        # --- PANEL DE DEPURACIÓN Y VERIFICACIÓN (QA) -------------
+        # --- INTERNAL VERIFICATION PANEL (QA) --------------------
         # =========================================================
+        options_table = [("No compensation", result.unchanged)]
+        if not is_palliative:
+            options_table.append(("Dose adjustment", result.dose_adjustment))
+            if result.added_fractions:
+                options_table.append(("Add fractions", result.added_fractions))
+        rows = "\n".join(
+            f"| {name} | {o.fractions} × {o.dose_per_fraction:.2f} Gy | {o.end_date} | {o.overall_time} | {o.tumour_bed:.3f} | {o.normal_bed:.3f} |"
+            for name, o in options_table)
+
         with st.expander("🛠️ Internal Calculation Verification Panel (QA)"):
             st.markdown(f"""
-            *Exact values calculated by the radiobiological engine for validation:*
+*Exact values calculated by the radiobiological engine for validation:*
 
-            **⏳ Times & Constants**
-            * **K Factor:** `{factor_k}` Gy/day
-            * **T_delay:** `{t_delay}` days
-            * **OTT Extension:** `{dias_retraso_biologico}` days
-            * **T_original (Plan):** `{T_original}` days
-            * **T_total (Real):** `{T_total}` days
+**⏳ Times & Constants**
+* **K Factor:** `{k_factor}` Gy/day
+* **T_delay:** `{t_delay}` days
+* **OTT Extension:** `{extension}` days
+* **T_original (Plan):** `{result.planned_overall_time}` days, finishing `{result.planned_end_date}`
 
-            **🎯 BED₁₀ (Tumor)**
-            * **Prescribed Target:** `{BED10_prescrito:.3f}` Gy₁₀
-            * **Delivered (Pre-gap):** `{BED10_pregap_reporte:.3f}` Gy₁₀
-            * **Physical to Compensate:** `{bed_fisico_postgap_needed:.3f}` Gy₁₀
-            * **Final Achieved:** `{BED10_final:.3f}` Gy₁₀
+**🎯 Tumour BED (α/β = {tumour_ab} Gy)**
+* **Prescribed Target:** `{result.prescribed_tumour_bed:.3f}` Gy
+* **Delivered (Pre-gap, before repopulation):** `{result.delivered_tumour_bed:.3f}` Gy
 
-            **🛡️ BED₃ (Normal Tissue)**
-            * **Prescribed Limit:** `{bed3_prescribed:.3f}` Gy₃
-            * **Already Consumed:** `{bed3_delivered:.3f}` Gy₃
-            * **Remaining Available:** `{bed3_remaining:.3f}` Gy₃
-            """)
+**🛡️ Normal Tissue BED (α/β = {normal_ab} Gy)**
+* **Prescribed Limit:** `{result.prescribed_normal_bed:.3f}` Gy
+* **Already Consumed:** `{result.delivered_normal_bed:.3f}` Gy
+* **Remaining Available:** `{result.prescribed_normal_bed - result.delivered_normal_bed:.3f}` Gy
+
+**📊 Whole course for each option**
+
+| Option | Post-gap | End date | T (days) | Tumour BED (Gy) | Normal tissue BED (Gy) |
+| --- | --- | --- | --- | --- | --- |
+{rows}
+""")
 
         # =========================================================
-        # --- MINOR 2: EXPORTABLE AUDIT REPORT (UPDATED) ----------
+        # --- EXPORTABLE AUDIT REPORT -----------------------------
         # =========================================================
         st.divider()
+
+        bid_available = (result.bid.feasible and result.bid.bid_days > 0
+                         and not is_sabr and dose_per_fraction <= 2.2)
+        bid_line = (f"{result.bid.bid_days} BID day(s), ≥6 h interval" if bid_available
+                    else "not required" if result.bid.bid_days == 0
+                    else "not available for this case")
+        added_line = (f"{result.added_fractions.fractions} fx of {dose_per_fraction:.2f} Gy, "
+                      f"ending {result.added_fractions.end_date}" if result.added_fractions
+                      else "cannot restore the tumour BED")
+
+
+        def list_dates(days):
+            return ", ".join(str(d) for d in sorted(days)) or "none"
+
+
+        compensation_text = f"""COMPENSATION SELECTED (complete one)
+[ ] Linac transfer / weekend — no biological change required
+[ ] BID scheduling — {bid_line}
+[ ] Dose adjustment — {result.dose_adjustment.fractions} fx of {result.dose_adjustment.dose_per_fraction:.2f} Gy, ending {result.dose_adjustment.end_date}
+[ ] Add fractions   — {added_line}"""
+        if is_palliative:
+            compensation_text = f"""ACTION PLAN (PALLIATIVE)
+[ ] Complete the original {remaining} pending fractions
+[ ] Other: _______________________"""
+
         report_text = f"""RadResume — RCR Interruption Audit Record
 {'=' * 50}
 Date of calculation : {date.today()}
@@ -438,38 +462,41 @@ Case reference      : [COMPLETE BEFORE FILING]
 TREATMENT PROTOCOL
 Protocol selected   : {selected_protocol}
 RCR Category        : {rcr_category_num} — {cat_labels[rcr_category_num]}
-Tumour α/β          : {alfa_beta} Gy
-K factor            : {factor_k} Gy/day
+Tumour α/β          : {tumour_ab} Gy
+K factor            : {k_factor} Gy/day
 T_delay             : {t_delay} days
-Normal tissue α/β   : {AB_NORMAL} Gy
+Normal tissue α/β   : {normal_ab} Gy
 
 ORIGINAL PRESCRIPTION
-Total dose          : {dosis_total} Gy
-Total fractions     : {total_fracciones} fx
-Dose per fraction   : {dosis_por_fraccion:.2f} Gy
-Prescribed BED₁₀    : {BED10_prescrito:.2f} Gy₁₀
-Prescribed BED₃     : {bed3_prescribed:.2f} Gy₃
+Total dose          : {total_dose} Gy
+Total fractions     : {total_fractions} fx
+Dose per fraction   : {dose_per_fraction:.2f} Gy
+Prescribed tumour BED        : {result.prescribed_tumour_bed:.2f} Gy
+Prescribed normal tissue BED : {result.prescribed_normal_bed:.2f} Gy
+Planned end date    : {result.planned_end_date}
+Planned OTT         : {result.planned_overall_time} days
 
 INTERRUPTION DETAILS
-Last fraction date  : {f1}
-Planned restart     : {f2}
-Calendar gap        : {dias_naturales} days
-Fractions delivered : {fracciones_dadas} / {total_fracciones}
-Turns lost          : {turnos_perdidos}
-OTT extension       : {dias_retraso_biologico} days
-Pre-gap BED₁₀       : {BED10_pregap_reporte:.2f} Gy₁₀
-Pre-gap BED₃        : {bed3_delivered:.2f} Gy₃
-Remaining BED₃      : {bed3_remaining:.2f} Gy₃
+First fraction date : {start_date}
+Last fraction date  : {last_fraction_date}
+Planned restart     : {restart_date}
+Calendar gap        : {(restart_date - last_fraction_date).days} days
+Fractions delivered : {delivered_fractions} / {total_fractions}
+Missed sessions     : {result.missed_sessions}
+OTT extension       : {extension} days if no action is taken
+Rest days           : {", ".join(rest_days) or "none"}
+Treat on rest days after gap : {"Yes" if treat_on_rest_days else "No"}
+Planned holidays    : {list_dates(planned_holidays)}
+Unplanned holidays  : {list_dates(unplanned_holidays)}
+Pre-gap tumour BED (before repopulation) : {result.delivered_tumour_bed:.2f} Gy
+Pre-gap normal tissue BED    : {result.delivered_normal_bed:.2f} Gy
+Remaining normal tissue BED  : {result.prescribed_normal_bed - result.delivered_normal_bed:.2f} Gy
 
-COMPENSATION SELECTED (complete one)
-[ ] Linac transfer / weekend — no biological change required
-[ ] BID scheduling — {turnos_perdidos} BID sessions, ≥6 h interval
-[ ] Dose adjustment — {n_restante_final} fx of ______ Gy
-[ ] Add fractions   — {n_restante_final} fx of {dosis_por_fraccion:.2f} Gy
+{compensation_text}
 
 CLINICAL GOVERNANCE CHECKLIST (RCR Section 7)
 [ ] Transfer to matched linac evaluated first (RCR §5.1)
-[ ] Normal tissue BED₃ verified within tolerance (RCR App. B)
+[ ] Normal tissue BED verified within tolerance (RCR App. B)
 [ ] Patient informed and re-consent obtained if required (RCR §7.2)
 [ ] IR(ME)R 2017 compliance — change authorised by prescribing practitioner
 [ ] Entered in departmental interruption registry (RCR §6.5)
@@ -486,6 +513,10 @@ Generated by RadResume | For clinical use verify independently.
             file_name="RadResume_Audit_Record.txt",
             mime="text/plain"
         )
+
+    elif calculated_for:
+        st.write("")
+        st.info("The data changed after the last calculation. Press calculate again to update the results.")
 
     else:
         st.write("")
@@ -523,7 +554,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 # Contact & Collaboration Section
-st.write("")  # Espacio en blanco
+st.write("")
 st.subheader("Contact & Feedback")
 st.markdown("""
 Are you interested in new features or have suggestions for future developments? 
