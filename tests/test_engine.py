@@ -215,3 +215,11 @@ def test_twice_daily_schedule():
     assert not result.bid.feasible
     on_time = engine.calculate(replace(inputs, restart_date=day(3, 0)))
     assert on_time.bid.feasible and on_time.bid.bid_days == 0
+
+
+def test_last_fraction_on_a_rest_day_matches_its_suggested_start():
+    saturday = day(1, 5)
+    start = engine.suggest_start_date(saturday, 5, 1, {engine.SATURDAY, engine.SUNDAY}, frozenset())
+    assert start == day(1, 1)
+    inputs = rcr_case(5, saturday, day(2, 2), start_date=start)
+    assert engine.delivery_mismatch(inputs) == 0

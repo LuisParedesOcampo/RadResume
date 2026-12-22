@@ -176,3 +176,15 @@ def test_every_preset_loads_and_stays_editable(app):
     field(app.number_input, "K Factor (Gy/day)").set_value(0.3).run()
     assert field(app.number_input, "K Factor (Gy/day)").value == 0.3
     assert any("Edited" in c.value for c in app.caption)
+
+
+def test_calendar_and_rest_day_warning(app):
+    # 5 fractions ending on a Saturday: the calculated date must not trigger a mismatch warning.
+    field(app.number_input, "Fractions already delivered").set_value(5)
+    field(app.date_input, "Date of last fraction delivered").set_value(date(2026, 12, 12))
+    field(app.date_input, "Expected restart date").set_value(date(2026, 12, 23)).run()
+    text = page_text(app)
+    assert start_value(app) == date(2026, 12, 8)
+    assert "Tue 08 Dec 2026: First fraction" in text
+    assert "is a rest day or holiday" in text
+    assert "more treatment day(s) than there are" not in text
