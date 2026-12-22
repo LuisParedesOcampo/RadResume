@@ -13,6 +13,7 @@ from datetime import date, timedelta
 
 SATURDAY, SUNDAY = 5, 6
 ONE_DAY = timedelta(days=1)
+MAX_BID_DOSE = 2.2  # Gy per fraction, RCR Section 5.2
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,17 @@ class BidOption:
     available_days: int
     bid_days: int  # days that need a second fraction; always 0 for courses already BID
     feasible: bool
+    end_date: date  # if not feasible, the earliest finish with two fractions on every treatment day
+    tumour_bed_difference: float  # against the prescribed tumour BED
+
+
+@dataclass(frozen=True)
+class RestDayOption:
+    """Using rest days (weekends) to finish by the original end date, at the prescribed daily rate."""
+    rest_days_used: int
+    feasible: bool
+    end_date: date  # if not feasible, the earliest finish treating every day
+    tumour_bed_difference: float
 
 
 @dataclass(frozen=True)
@@ -77,6 +89,7 @@ class InterruptionResult:
     dose_adjustment: ScheduleOption
     added_fractions: ScheduleOption | None  # None: adding fractions cannot restore the BED
     bid: BidOption
+    rest_day_treatment: RestDayOption | None  # None: not needed, or rest days are already in use
 
 
 def physical_bed(fractions: int, dose: float, alpha_beta: float) -> float:
@@ -261,12 +274,39 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
         inputs.planned_holidays,
     )
 
+    def unchanged_dose_difference(end: date) -> float:
+        """Tumour BED against the prescribed one if the original fractions finish on `end`."""
+        time = (end - inputs.start_date).days
+        return (repopulation_loss(planned_time, inputs.k_factor, inputs.t_delay)
+                - repopulation_loss(time, inputs.k_factor, inputs.t_delay))
+
     available = count_treatment_days(inputs.restart_date, planned_end, rest_after_gap, closures)
+    bid_days = max(0, remaining - available) if per_day == 1 else 0
+    bid_feasible = remaining <= 2 * available
+    if per_day == 2 or bid_days == 0:
+        bid_end = unchanged.end_date
+    elif bid_feasible:
+        bid_end = post_gap_dates[available - 1]
+    else:
+        bid_end = post_gap_dates[days_for(remaining, 2) - 1]
     bid = BidOption(
         available_days=available,
-        bid_days=max(0, remaining - available) if per_day == 1 else 0,
-        feasible=remaining <= 2 * available,
+        bid_days=bid_days,
+        feasible=bid_feasible,
+        end_date=bid_end,
+        tumour_bed_difference=unchanged_dose_difference(bid_end),
     )
+
+    rest_day_treatment = None
+    rest_day_dates = _dates_using_rest_days(inputs, planned_end)
+    rest_days_used = sum(day.weekday() in rest_after_gap for day in rest_day_dates)
+    if rest_days_used:
+        rest_day_treatment = RestDayOption(
+            rest_days_used=rest_days_used,
+            feasible=rest_day_dates[-1] <= planned_end,
+            end_date=rest_day_dates[-1],
+            tumour_bed_difference=unchanged_dose_difference(rest_day_dates[-1]),
+        )
 
     return InterruptionResult(
         planned_end_date=planned_end,
@@ -281,7 +321,29 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
         dose_adjustment=adjusted,
         added_fractions=_closest_added_fractions(option, remaining, maximum, dose),
         bid=bid,
+        rest_day_treatment=rest_day_treatment,
     )
+
+
+def _dates_using_rest_days(inputs: CourseInputs, planned_end: date) -> list[date]:
+    """Treatment days after the gap, with only the rest days needed to finish by `planned_end`.
+
+    If every rest day is still not enough, all of them are used until the course is complete.
+    """
+    closures = inputs.planned_holidays | inputs.unplanned_holidays
+    needed = days_for(inputs.remaining_fractions, inputs.fractions_per_day)
+    every_day = treatment_dates(inputs.restart_date, needed, frozenset(), closures)
+    if every_day[-1] > planned_end:
+        return every_day
+
+    open_days = [
+        inputs.restart_date + timedelta(days=offset)
+        for offset in range((planned_end - inputs.restart_date).days + 1)
+        if inputs.restart_date + timedelta(days=offset) not in closures
+    ]
+    working_days = [day for day in open_days if day.weekday() not in inputs.rest_weekdays]
+    rest_days = [day for day in open_days if day.weekday() in inputs.rest_weekdays]
+    return sorted(working_days[:needed] + rest_days[:max(0, needed - len(working_days))])
 
 
 def _closest_added_fractions(option, remaining: int, maximum: int, dose: float) -> ScheduleOption | None:

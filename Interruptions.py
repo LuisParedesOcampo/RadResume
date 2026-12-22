@@ -4,6 +4,7 @@ import streamlit as st
 
 import calendar_view
 import engine
+import recovery_options
 from presets import PRESETS
 
 # 1. Page Configuration (RadResume Identity)
@@ -236,9 +237,12 @@ with col_input:
     errors = engine.validate(inputs)
     result = None if errors else engine.calculate(inputs)
 
+    # Palliative and SABR courses have no calculated recovery options.
+    options = recovery_options.list_options(inputs, result) if result and not (is_palliative or is_sabr) else []
+
     if calendar_view.can_draw(inputs):
         with calendar_area:
-            st.markdown(calendar_view.render(inputs, result), unsafe_allow_html=True)
+            st.markdown(calendar_view.render(inputs, result, options), unsafe_allow_html=True)
 
     if last_fraction_date.weekday() in rest_weekdays or last_fraction_date in planned_holidays | unplanned_holidays:
         st.warning(f"⚠️ The last fraction date ({format_date(last_fraction_date)}) is a rest day or holiday. "
@@ -360,11 +364,36 @@ with col_results:
                 <h4 style="margin:0; color:#2e7d32;">🥇 Primary RCR Recommendation: Linac Transfer</h4>
                 <p style="margin:5px 0 0 0; font-size:0.95em; color:#333;">
                     Transfer the patient to a matched machine on the same day or treat on a planned rest day (weekend). 
-                    <b>If executed, no biological extension (OTT) occurs</b> and the original prescription remains unchanged. 
+                    <b>If this keeps the original end date, no biological extension (OTT) occurs</b> and the original prescription remains unchanged. 
                     If this is not logistically possible, evaluate the calculated options below.
                 </p>
             </div>
             """, unsafe_allow_html=True)
+
+            # --- END DATES SIDE BY SIDE ---
+            if options:
+                end_date_rows = [("No compensation", f"{remaining} fx of {dose_per_fraction:.2f} Gy",
+                                  result.unchanged.end_date, result.unchanged.tumour_bed_difference)]
+                end_date_rows += [(f"**{o.letter}** · {o.name}", o.schedule, o.end_date, o.tumour_bed_difference)
+                                  for o in options]
+                no_wrap = "\N{NO-BREAK SPACE}"
+                table = "\n".join(
+                    f"| {name} | {schedule} | **{format_date(end).replace(' ', no_wrap)}** | "
+                    f"{recovery_options.describe_delay(end, result.planned_end_date)} | "
+                    f"{recovery_options.signed_bed(difference)} |"
+                    for name, schedule, end, difference in end_date_rows)
+                st.markdown(f"""
+#### 🏁 Possible end dates
+
+Original end date: **{format_date(result.planned_end_date)}**
+
+| Option | Treatment after the gap | Finishes | vs plan | Tumour BED vs plan (Gy) |
+| --- | --- | --- | --- | --- |
+{table}
+""")
+                st.caption("The letters mark each end date on the calendar. A negative BED difference means the option "
+                           "does not fully recover the delay. Options that cannot be used here are explained in "
+                           "their tab.")
 
             # --- CALCULATED OPTIONS (3 TABS) ---
             tab1, tab2, tab3 = st.tabs(["1️⃣ BID Scheduling", "2️⃣ Exact Dose Adjustment", "⚠️ 3️⃣ Add Fractions"])
@@ -378,7 +407,7 @@ with col_results:
                     else:
                         st.error(
                             f"🚫 **NOT AVAILABLE:** This course is already given twice daily, and {remaining} fractions do not fit in the {bid.available_days} treatment day(s) left until the original end date ({format_date(result.planned_end_date)}). Consider treating on rest days or evaluate the other options.")
-                elif dose_per_fraction > 2.2:
+                elif dose_per_fraction > engine.MAX_BID_DOSE:
                     st.error(
                         f"🚫 **BID NOT RECOMMENDED:** Current fraction size is {dose_per_fraction:.2f} Gy, exceeding the RCR limit of 2.2 Gy for twice-daily treatment (RCR 4th Ed., Section 5.2). Risk of incomplete repair.")
                 elif bid.bid_days == 0:
@@ -392,10 +421,10 @@ with col_results:
                     </div>
                     """, unsafe_allow_html=True)
                     st.info(
-                        f"📅 **Action:** Deliver the remaining {remaining} fractions on the {bid.available_days} treatment day(s) left until the original end date ({format_date(result.planned_end_date)}). Give two fractions on **{bid.bid_days}** of those days. Minimum 6-hour interval required (RCR Section 5.2).")
+                        f"📅 **Action:** Deliver the remaining {remaining} fractions on the {bid.available_days} treatment day(s) left until the original end date ({format_date(result.planned_end_date)}). Give two fractions on **{bid.bid_days}** of those days, finishing {format_date(bid.end_date)}. Minimum 6-hour interval required (RCR Section 5.2).")
                 else:
                     st.error(
-                        f"⚠️ **Not feasible:** {remaining} fractions remain, but only {bid.available_days} treatment day(s) are left until the original end date ({format_date(result.planned_end_date)}). Two fractions per day would deliver at most {2 * bid.available_days}. Evaluate the other options.")
+                        f"⚠️ **Not feasible:** {remaining} fractions remain, but only {bid.available_days} treatment day(s) are left until the original end date ({format_date(result.planned_end_date)}). Two fractions per day would deliver at most {2 * bid.available_days} by then, and would finish the course on {format_date(bid.end_date)} at the earliest. Evaluate the other options.")
 
             with tab2:
                 adjusted = result.dose_adjustment
@@ -484,8 +513,8 @@ with col_results:
         st.divider()
 
         bid_available = (result.bid.feasible and result.bid.bid_days > 0
-                         and dose_per_fraction <= 2.2)
-        bid_line = (f"{result.bid.bid_days} BID day(s), ≥6 h interval" if bid_available
+                         and dose_per_fraction <= engine.MAX_BID_DOSE)
+        bid_line = (f"{result.bid.bid_days} BID day(s), ≥6 h interval, ending {result.bid.end_date}" if bid_available
                     else "not required" if result.bid.feasible and result.bid.bid_days == 0
                     else "not available for this case")
         added_line = (f"{result.added_fractions.fractions} fx of {dose_per_fraction:.2f} Gy, "
@@ -502,6 +531,12 @@ with col_results:
 [ ] BID scheduling — {bid_line}
 [ ] Dose adjustment — {result.dose_adjustment.fractions} fx of {result.dose_adjustment.dose_per_fraction:.2f} Gy, ending {result.dose_adjustment.end_date}
 [ ] Add fractions   — {added_line}"""
+        if options:
+            end_dates = "\n".join(
+                f"{o.name:<28}: {o.end_date} ({recovery_options.describe_delay(o.end_date, result.planned_end_date)}, "
+                f"tumour BED {recovery_options.signed_bed(o.tumour_bed_difference)} Gy) — {o.schedule}"
+                for o in options)
+            compensation_text = f"POSSIBLE END DATES\n{end_dates}\n\n{compensation_text}"
         if is_palliative:
             compensation_text = f"""ACTION PLAN (PALLIATIVE)
 [ ] Complete the original {remaining} pending fractions
