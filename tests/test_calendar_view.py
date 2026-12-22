@@ -4,6 +4,7 @@ from datetime import date
 
 import calendar_view as view
 import engine
+import recovery_options
 from tests.test_engine import day, rcr_case
 
 EXAMPLE_4 = rcr_case(25, day(5, 4), day(8, 0))
@@ -35,7 +36,7 @@ def test_key_dates_are_marked():
                  "Fri 06 Feb 2026: Last fraction before the interruption",
                  "Mon 23 Feb 2026: Restart",
                  "Fri 20 Feb 2026: Original end date",
-                 "Fri 06 Mar 2026: New end date"):
+                 "Fri 06 Mar 2026: End date without compensation"):
         assert text in html
     assert "\n" not in html  # a blank line would end the HTML block in Markdown
 
@@ -44,7 +45,7 @@ def test_incomplete_inputs_still_show_the_gap():
     inputs = replace(EXAMPLE_4, delivered_fractions=35)
     html = view.render(inputs, None)
     assert "Restart" in html
-    assert "New end date" not in html
+    assert "without compensation" not in html
 
 
 def test_dates_that_cannot_be_drawn():
@@ -58,3 +59,15 @@ def test_a_mistyped_year_does_not_draw_decades():
     html = view.render(inputs, engine.calculate(inputs))
     assert html.count("<table>") == view.MAX_MONTHS
     assert "Only the first 12 months" in html
+
+
+def test_option_end_dates_are_marked():
+    result = engine.calculate(EXAMPLE_4)
+    options = recovery_options.list_options(EXAMPLE_4, result)
+    html = view.render(EXAMPLE_4, result, options)
+    for option in options:
+        assert f"{option.name} ends: <b>{option.end_date:%a %d %b %Y}</b>" in html
+        assert f'>{option.letter}</span>' in html
+    assert "Fri 06 Mar 2026: End date without compensation, Dose adjustment ends" in html
+    assert "Extra day if fractions are added" in html
+    assert "Extra day" not in view.render(EXAMPLE_4, result)

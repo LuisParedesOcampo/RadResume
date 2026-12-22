@@ -188,3 +188,14 @@ def test_calendar_and_rest_day_warning(app):
     assert "Tue 08 Dec 2026: First fraction" in text
     assert "is a rest day or holiday" in text
     assert "more treatment day(s) than there are" not in text
+
+
+def test_end_dates_are_compared(app):
+    text = page_text(calculate(enter_example_4(app))).replace("\N{NO-BREAK SPACE}", " ")
+    assert "Possible end dates" in text
+    assert "| **B** · BID | 10 fx of 2.00 Gy, two per day on every treatment day | **Fri 27 Feb 2026** | 7 day(s) later | -6.30 |" in text
+    assert "BID ends: <b>Fri 27 Feb 2026</b>" in text
+    field(app.checkbox, "SABR / SRS Treatment").check().run()
+    text = page_text(calculate(app))
+    assert "Possible end dates" not in text
+    assert "BID ends" not in text
