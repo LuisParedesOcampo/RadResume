@@ -87,7 +87,7 @@ def test_example_4_sixth_and_seventh_weeks_lost():
 
 def test_one_missed_day_pushes_a_friday_finish_to_monday():
     result = engine.calculate(rcr_case(31, day(7, 0), day(7, 2)))
-    assert result.missed_sessions == 1
+    assert result.missed_days == 1
     assert result.ott_extension == 3
 
 
@@ -101,13 +101,13 @@ def test_midweek_start_reaches_an_eighth_week():
 def test_unplanned_holiday_is_a_missed_session():
     monday = frozenset({day(7, 0)})
     result = engine.calculate(rcr_case(30, day(6, 4), day(7, 1), unplanned_holidays=monday))
-    assert (result.missed_sessions, result.ott_extension, result.bid.bid_days) == (1, 3, 1)
+    assert (result.missed_days, result.ott_extension, result.bid.bid_days) == (1, 3, 1)
 
 
 def test_planned_holiday_is_not_a_delay():
     monday = frozenset({day(7, 0)})
     result = engine.calculate(rcr_case(30, day(6, 4), day(7, 1), planned_holidays=monday))
-    assert (result.missed_sessions, result.ott_extension, result.bid.bid_days) == (0, 0, 0)
+    assert (result.missed_days, result.ott_extension, result.bid.bid_days) == (0, 0, 0)
 
 
 def test_future_unplanned_holiday_reduces_available_days():
@@ -115,12 +115,12 @@ def test_future_unplanned_holiday_reduces_available_days():
     assert (result.bid.available_days, result.bid.bid_days) == (8, 2)
 
 
-def test_earlier_missed_sessions_are_part_of_the_extension():
+def test_earlier_missed_days_are_part_of_the_extension():
     # 24 fractions by the end of week 5: one session was already missed.
     inputs = rcr_case(24, day(5, 4), day(6, 1))
     assert engine.delivery_mismatch(inputs) == 1
     result = engine.calculate(inputs)
-    assert result.missed_sessions == 1
+    assert result.missed_days == 1
     assert result.bid.bid_days == 2
 
 
@@ -168,3 +168,50 @@ def test_unusable_inputs_are_rejected(changes):
     assert engine.validate(inputs)
     with pytest.raises(ValueError):
         engine.calculate(inputs)
+
+
+# --- Suggested first fraction date and twice-daily courses -----------------
+
+@pytest.mark.parametrize("last, delivered, per_day, closures, expected", [
+    (day(2, 4), 10, 1, frozenset(), day(1, 0)),
+    (day(2, 4), 10, 1, frozenset({day(2, 1)}), day(1, 0) - timedelta(days=3)),
+    (day(2, 4), 20, 2, frozenset(), day(1, 0)),
+    (day(2, 4), 19, 2, frozenset(), day(1, 0)),
+    (day(2, 4), 1, 1, frozenset(), day(2, 4)),
+    (day(1, 5), 2, 1, frozenset(), day(1, 4)),  # last fraction given on a Saturday
+])
+def test_suggested_start_date(last, delivered, per_day, closures, expected):
+    weekend = {engine.SATURDAY, engine.SUNDAY}
+    assert engine.suggest_start_date(last, delivered, per_day, weekend, closures) == expected
+
+
+def test_suggested_start_date_fits_the_fractions_delivered():
+    for delivered in range(1, 35):
+        for per_day in (1, 2):
+            last = day(8, 2)
+            start = engine.suggest_start_date(last, delivered, per_day, {engine.SATURDAY, engine.SUNDAY}, frozenset())
+            inputs = rcr_case(delivered, last, day(8, 3), start_date=start, fractions_per_day=per_day)
+            assert engine.delivery_mismatch(inputs) == 0
+
+
+def test_suggested_start_date_without_treatment_days():
+    assert engine.suggest_start_date(day(2, 4), 10, 1, set(range(7)), frozenset()) is None
+
+
+def test_known_holiday_before_the_gap_is_not_a_mismatch():
+    holiday = frozenset({day(2, 1)})
+    inputs = rcr_case(9, day(2, 4), day(3, 0), unplanned_holidays=holiday)
+    assert engine.delivery_mismatch(inputs) == 0
+    assert engine.calculate(inputs).bid.bid_days == 1
+
+
+def test_twice_daily_schedule():
+    # 45 Gy in 30 fractions twice daily: 15 treatment days, first to last day 18 apart.
+    inputs = rcr_case(20, day(2, 4), day(4, 0), total_dose=45.0, total_fractions=30, fractions_per_day=2)
+    result = engine.calculate(inputs)
+    assert result.planned_overall_time == 18
+    assert result.ott_extension == 7
+    assert result.unchanged.end_date == day(4, 4)
+    assert not result.bid.feasible
+    on_time = engine.calculate(replace(inputs, restart_date=day(3, 0)))
+    assert on_time.bid.feasible and on_time.bid.bid_days == 0
