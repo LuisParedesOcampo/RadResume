@@ -89,6 +89,7 @@ with st.sidebar:
 # 3. MAIN WINDOW: CLINICAL DATA (Single Column)
 # =============================================================
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+FRACTIONS_PER_DAY = {"1 (once daily)": 1, "2 (twice daily, BID)": 2}
 
 
 def format_date(day):
@@ -108,8 +109,18 @@ def holiday_selector(label, key, first_day, last_day, rest_weekdays, help_text):
     )
 
 
+def mark_start_date_edited():
+    # Clearing the field goes back to the calculated date.
+    st.session_state["start_date_edited"] = st.session_state["start_date"] is not None
+
+
+def use_calculated_start_date():
+    st.session_state["start_date_edited"] = False
+
+
 # Dates live in session state so that no other field can reset them.
 st.session_state.setdefault("start_date", None)
+st.session_state.setdefault("start_date_edited", False)
 st.session_state.setdefault("last_fraction_date", date.today())
 st.session_state.setdefault("restart_date", date.today() + timedelta(days=1))
 
@@ -131,6 +142,9 @@ with col_input:
             dose_per_fraction = total_dose / total_fractions
             st.number_input("Dose per Fraction (Gy)", value=float(dose_per_fraction), disabled=True,
                             help="Calculated automatically: Total Dose / Total Fractions")
+            fractions_per_day = FRACTIONS_PER_DAY[st.selectbox(
+                "Prescribed fractions per day", list(FRACTIONS_PER_DAY),
+                help="Schedule of the original prescription, before the interruption.")]
 
     st.write("")
 
@@ -146,9 +160,9 @@ with col_input:
     # 3. Interruption Details
     with st.container():
         st.markdown("### 3. Interruption Details")
-        start_date = st.date_input("Date of first fraction delivered", key="start_date",
-                                   help="Overall treatment time is counted from this date.")
         last_fraction_date = st.date_input("Date of last fraction delivered", key="last_fraction_date")
+        # Filled in below, once the rest days and holidays are known.
+        start_date_area = st.container()
         restart_date = st.date_input("Expected restart date", key="restart_date")
         treat_on_rest_days = st.checkbox(
             "Treat on rest days (weekends) after the gap",
@@ -158,15 +172,34 @@ with col_input:
             rest_days = st.multiselect("Standard machine rest days", options=WEEKDAYS, default=["Saturday", "Sunday"])
             rest_weekdays = frozenset(WEEKDAYS.index(d) for d in rest_days)
 
-            first_day = min(start_date or last_fraction_date, last_fraction_date)
+            first_day = min(last_fraction_date - timedelta(days=2 * int(delivered_fractions) + 14),
+                            st.session_state["start_date"] or last_fraction_date)
             last_day = max(last_fraction_date, restart_date) + timedelta(weeks=26)
             planned_holidays = holiday_selector(
                 "Holidays already included in the original plan", "planned_holidays", first_day, last_day,
                 rest_weekdays, "Closed days the prescribed schedule already allowed for. They are not a delay.")
             unplanned_holidays = holiday_selector(
                 "Holidays NOT included in the original plan", "unplanned_holidays", first_day, last_day,
-                rest_weekdays, "Closed days that interrupt the prescribed schedule. They count as missed sessions "
+                rest_weekdays, "Closed days that interrupt the prescribed schedule. They count as missed days "
                                "(RCR Section 4.1.2).") - planned_holidays
+
+        # The first fraction date follows from the last one unless the user types another.
+        suggested_start = engine.suggest_start_date(
+            last_fraction_date, int(delivered_fractions), fractions_per_day, rest_weekdays,
+            planned_holidays | unplanned_holidays)
+        if not st.session_state["start_date_edited"]:
+            st.session_state["start_date"] = suggested_start
+        with start_date_area:
+            start_date = st.date_input("Date of first fraction delivered", key="start_date",
+                                       on_change=mark_start_date_edited,
+                                       help="Calculated from the last fraction, the fractions delivered, the fractions "
+                                            "per day, rest days and holidays. Change it if sessions were missed "
+                                            "earlier in the course.")
+            if not st.session_state["start_date_edited"]:
+                st.caption("🔄 Calculated automatically. Change it only if sessions were missed before this gap.")
+            elif suggested_start:
+                st.caption(f"✏️ Entered by you. Calculated date: {format_date(suggested_start)}.")
+                st.button("Use calculated date", on_click=use_calculated_start_date)
 
     st.write("")
 
@@ -195,25 +228,27 @@ with col_input:
         planned_holidays=planned_holidays,
         unplanned_holidays=unplanned_holidays,
         treat_on_rest_days=treat_on_rest_days,
+        fractions_per_day=fractions_per_day,
     )
     errors = engine.validate(inputs)
     result = None if errors else engine.calculate(inputs)
 
     if result:
-        if result.missed_sessions == 0 and result.ott_extension == 0:
-            st.success("✅ No treatment sessions missed and no extension of the overall treatment time.")
+        if result.missed_days == 0 and result.ott_extension == 0:
+            st.success("✅ No treatment days missed and no extension of the overall treatment time.")
         else:
-            st.info(f"Missed sessions in this gap: **{result.missed_sessions}** \n\n"
+            st.info(f"Missed treatment days in this gap: **{result.missed_days}** \n\n"
                     f"Extension of overall treatment time (OTT) if no action is taken: **{result.ott_extension} days** "
                     f"(finish {format_date(result.unchanged.end_date)} instead of {format_date(result.planned_end_date)})")
         mismatch = engine.delivery_mismatch(inputs)
         if mismatch > 0:
             st.warning(f"⚠️ There are {mismatch} more treatment day(s) between the first and last fraction than "
-                       f"fractions delivered. Check the dates. If sessions were missed earlier in the course, "
+                       f"the delivered fractions needed. Check the dates. If sessions were missed earlier in the course, "
                        f"their delay is already included in this calculation.")
         elif mismatch < 0:
-            st.warning(f"⚠️ {-mismatch} more fraction(s) delivered than treatment days between the first and last "
-                       f"fraction. Check the dates, unless some were given twice daily or on rest days.")
+            st.warning(f"⚠️ The delivered fractions need {-mismatch} more treatment day(s) than there are between the "
+                       f"first and last fraction. Check the dates and the fractions per day, unless extra fractions "
+                       f"were given on some days or on rest days.")
 
     st.write("")
     if st.button("CALCULATE NEW PRESCRIPTION", use_container_width=True, type="primary"):
@@ -275,6 +310,7 @@ with col_results:
     elif calculated_for and is_current:
         remaining = inputs.remaining_fractions
         extension = result.ott_extension
+        daily_text = "One fraction" if fractions_per_day == 1 else "Two fractions"
 
         # --- Priority alert by RCR category ---
         # SABR is excluded: the guideline has no thresholds for it.
@@ -324,7 +360,14 @@ with col_results:
 
             with tab1:
                 bid = result.bid
-                if dose_per_fraction > 2.2:
+                if fractions_per_day == 2:
+                    if bid.feasible:
+                        st.success(
+                            "The remaining fractions fit before the original end date at the prescribed two fractions per day.")
+                    else:
+                        st.error(
+                            f"🚫 **NOT AVAILABLE:** This course is already given twice daily, and {remaining} fractions do not fit in the {bid.available_days} treatment day(s) left until the original end date ({format_date(result.planned_end_date)}). Consider treating on rest days or evaluate the other options.")
+                elif dose_per_fraction > 2.2:
                     st.error(
                         f"🚫 **BID NOT RECOMMENDED:** Current fraction size is {dose_per_fraction:.2f} Gy, exceeding the RCR limit of 2.2 Gy for twice-daily treatment (RCR 4th Ed., Section 5.2). Risk of incomplete repair.")
                 elif bid.bid_days == 0:
@@ -355,7 +398,7 @@ with col_results:
                     </div>
                     """, unsafe_allow_html=True)
                     st.info(
-                        f"📅 One fraction per treatment day, finishing {format_date(adjusted.end_date)}. Overall treatment time: {adjusted.overall_time} days (prescribed: {result.planned_overall_time}).")
+                        f"📅 {daily_text} per treatment day, finishing {format_date(adjusted.end_date)}. Overall treatment time: {adjusted.overall_time} days (prescribed: {result.planned_overall_time}).")
 
                     if adjusted.dose_per_fraction > 2.5:
                         st.warning(
@@ -380,7 +423,7 @@ with col_results:
                     </div>
                     """, unsafe_allow_html=True)
                     st.info(
-                        f"📅 One fraction per treatment day, finishing {format_date(added.end_date)}. Overall treatment time: {added.overall_time} days (prescribed: {result.planned_overall_time}).\n\n"
+                        f"📅 {daily_text} per treatment day, finishing {format_date(added.end_date)}. Overall treatment time: {added.overall_time} days (prescribed: {result.planned_overall_time}).\n\n"
                         f"🔄 Closest whole number of fractions. {describe_tumour_difference(added)}")
                     show_normal_tissue_check(added)
 
@@ -432,7 +475,7 @@ with col_results:
         bid_available = (result.bid.feasible and result.bid.bid_days > 0
                          and dose_per_fraction <= 2.2)
         bid_line = (f"{result.bid.bid_days} BID day(s), ≥6 h interval" if bid_available
-                    else "not required" if result.bid.bid_days == 0
+                    else "not required" if result.bid.feasible and result.bid.bid_days == 0
                     else "not available for this case")
         added_line = (f"{result.added_fractions.fractions} fx of {dose_per_fraction:.2f} Gy, "
                       f"ending {result.added_fractions.end_date}" if result.added_fractions
@@ -477,18 +520,19 @@ ORIGINAL PRESCRIPTION
 Total dose          : {total_dose} Gy
 Total fractions     : {total_fractions} fx
 Dose per fraction   : {dose_per_fraction:.2f} Gy
+Fractions per day   : {fractions_per_day}
 Prescribed tumour BED        : {result.prescribed_tumour_bed:.2f} Gy
 Prescribed normal tissue BED : {result.prescribed_normal_bed:.2f} Gy
 Planned end date    : {result.planned_end_date}
 Planned OTT         : {result.planned_overall_time} days
 
 INTERRUPTION DETAILS
-First fraction date : {start_date}
+First fraction date : {start_date} ({"entered by the user" if st.session_state["start_date_edited"] else "calculated from the last fraction"})
 Last fraction date  : {last_fraction_date}
 Planned restart     : {restart_date}
 Calendar gap        : {(restart_date - last_fraction_date).days} days
 Fractions delivered : {delivered_fractions} / {total_fractions}
-Missed sessions     : {result.missed_sessions}
+Missed treatment days : {result.missed_days}
 OTT extension       : {extension} days if no action is taken
 Rest days           : {", ".join(rest_days) or "none"}
 Treat on rest days after gap : {"Yes" if treat_on_rest_days else "No"}

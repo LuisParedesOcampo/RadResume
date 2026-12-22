@@ -81,11 +81,11 @@ python -m pytest
 ## 💻 How to Use
 1. **Select Protocol:** Open the left sidebar and select the "Treatment Site / Intent". The app will load suggested parameters from the literature and show where they come from. You can change any of them in the "Modify selected Radiobiology Parameters" expander if clinically justified.
 
-2. **Input Original Prescription:** Enter the total prescribed dose and the total number of fractions.
+2. **Input Original Prescription:** Enter the total prescribed dose, the total number of fractions and the fractions per day (one, or two for BID courses).
 
 3. **Set Current Status:** Input how many fractions have already been delivered before the interruption.
 
-4. **Define the Gap:** Enter the dates of the first and last delivered fractions and the expected restart date. Configure your department's standard rest days (e.g., weekends) and mark which holidays the original plan did or did not include.
+4. **Define the Gap:** Enter the date of the last delivered fraction and the expected restart date. The app calculates the date of the first fraction from the fractions delivered, the fractions per day, rest days and holidays. Change it only if sessions were missed earlier in the course. Configure your department's standard rest days (e.g., weekends) and mark which holidays the original plan did or did not include.
 
 5. **Calculate:** Click the "CALCULATE NEW PRESCRIPTION" button to view the precise OTT extension, BED metrics, and the hierarchical compensation tabs.
 

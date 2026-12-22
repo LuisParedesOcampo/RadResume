@@ -31,6 +31,7 @@ class CourseInputs:
     planned_holidays: frozenset = frozenset()  # already allowed for in the original plan
     unplanned_holidays: frozenset = frozenset()  # closures the original plan did not include
     treat_on_rest_days: bool = False  # use rest days (weekends) after the gap
+    fractions_per_day: int = 1  # prescribed schedule: 1, or 2 for twice-daily (BID) courses
 
     @property
     def dose_per_fraction(self) -> float:
@@ -43,7 +44,7 @@ class CourseInputs:
 
 @dataclass(frozen=True)
 class ScheduleOption:
-    """A once-daily way of finishing the course after the gap."""
+    """A way of finishing the course after the gap at the prescribed fractions per day."""
     fractions: int
     dose_per_fraction: float
     end_date: date
@@ -56,9 +57,9 @@ class ScheduleOption:
 
 @dataclass(frozen=True)
 class BidOption:
-    """Finishing by the original end date with some twice-daily treatment days."""
+    """Finishing by the original end date with at most two fractions per day."""
     available_days: int
-    bid_days: int
+    bid_days: int  # days that need a second fraction; always 0 for courses already BID
     feasible: bool
 
 
@@ -66,7 +67,7 @@ class BidOption:
 class InterruptionResult:
     planned_end_date: date
     planned_overall_time: int
-    missed_sessions: int
+    missed_days: int
     ott_extension: int
     prescribed_tumour_bed: float
     prescribed_normal_bed: float
@@ -106,6 +107,27 @@ def treatment_dates(first: date, count: int, rest_weekdays, closures) -> list[da
     return dates
 
 
+def days_for(fractions: int, fractions_per_day: int) -> int:
+    """Treatment days needed to deliver `fractions`."""
+    return math.ceil(fractions / fractions_per_day)
+
+
+def suggest_start_date(last_fraction: date, delivered: int, fractions_per_day: int,
+                       rest_weekdays, closures) -> date | None:
+    """First fraction date if every treatment day up to `last_fraction` was used.
+
+    `last_fraction` itself always counts, even when it falls on a rest day.
+    """
+    if len(set(rest_weekdays)) >= 7:
+        return None
+    day = last_fraction
+    for _ in range(days_for(delivered, fractions_per_day) - 1):
+        day -= ONE_DAY
+        while day.weekday() in rest_weekdays or day in closures:
+            day -= ONE_DAY
+    return day
+
+
 def count_treatment_days(first: date, last: date, rest_weekdays, closures) -> int:
     """Number of treatment days from `first` to `last`, both included."""
     return sum(
@@ -123,8 +145,10 @@ def validate(inputs: CourseInputs) -> list[str]:
         errors.append("Enter the date of the first fraction. It is needed to work out the overall treatment time.")
     elif inputs.start_date > inputs.last_fraction_date:
         errors.append("The first fraction cannot be later than the last fraction delivered.")
-    elif inputs.delivered_fractions > 1 and inputs.start_date == inputs.last_fraction_date:
-        errors.append("The first and last fractions have the same date, but more than one fraction was delivered.")
+    elif (inputs.delivered_fractions > inputs.fractions_per_day
+          and inputs.start_date == inputs.last_fraction_date):
+        errors.append("The first and last fractions have the same date, but more fractions were delivered "
+                      "than fit in one day.")
     if inputs.restart_date <= inputs.last_fraction_date:
         errors.append("The restart date must be after the last fraction delivered.")
     if inputs.delivered_fractions > inputs.total_fractions:
@@ -141,15 +165,17 @@ def validate(inputs: CourseInputs) -> list[str]:
 
 
 def delivery_mismatch(inputs: CourseInputs) -> int:
-    """Treatment days from first to last fraction, minus the fractions delivered.
+    """Treatment days from first to last fraction, minus the days the fractions needed.
 
-    Positive: earlier sessions were already missed. Negative: more fractions than
-    treatment days, for example because of earlier twice-daily or weekend treatment.
+    Known holidays are not treatment days. Positive: earlier sessions were already
+    missed. Negative: more fractions than fit, for example because of earlier extra
+    twice-daily or weekend treatment.
     """
     days = count_treatment_days(
-        inputs.start_date, inputs.last_fraction_date, inputs.rest_weekdays, inputs.planned_holidays
+        inputs.start_date, inputs.last_fraction_date, inputs.rest_weekdays,
+        inputs.planned_holidays | inputs.unplanned_holidays,
     )
-    return days - inputs.delivered_fractions
+    return days - days_for(inputs.delivered_fractions, inputs.fractions_per_day)
 
 
 def calculate(inputs: CourseInputs) -> InterruptionResult:
@@ -159,11 +185,12 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
 
     dose = inputs.dose_per_fraction
     remaining = inputs.remaining_fractions
+    per_day = inputs.fractions_per_day
     closures = inputs.planned_holidays | inputs.unplanned_holidays
     rest_after_gap = frozenset() if inputs.treat_on_rest_days else inputs.rest_weekdays
 
     planned_end = treatment_dates(
-        inputs.start_date, inputs.total_fractions, inputs.rest_weekdays, inputs.planned_holidays
+        inputs.start_date, days_for(inputs.total_fractions, per_day), inputs.rest_weekdays, inputs.planned_holidays
     )[-1]
     planned_time = (planned_end - inputs.start_date).days
 
@@ -174,13 +201,14 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
     )
     target_normal = physical_bed(inputs.total_fractions, dose, inputs.normal_ab)
 
-    # Up to twice the original fraction number, which bounds the added-fractions search.
+    # The added-fractions search stops at one more full course.
+    maximum = remaining + inputs.total_fractions
     post_gap_dates = treatment_dates(
-        inputs.restart_date, remaining + inputs.total_fractions, rest_after_gap, closures
+        inputs.restart_date, days_for(maximum, per_day), rest_after_gap, closures
     )
 
     def option(fractions: int, fraction_dose: float) -> ScheduleOption:
-        end = post_gap_dates[fractions - 1]
+        end = post_gap_dates[days_for(fractions, per_day) - 1]
         time = (end - inputs.start_date).days
         tumour = (
             delivered_tumour
@@ -218,14 +246,14 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
     available = count_treatment_days(inputs.restart_date, planned_end, rest_after_gap, closures)
     bid = BidOption(
         available_days=available,
-        bid_days=max(0, remaining - available),
+        bid_days=max(0, remaining - available) if per_day == 1 else 0,
         feasible=remaining <= 2 * available,
     )
 
     return InterruptionResult(
         planned_end_date=planned_end,
         planned_overall_time=planned_time,
-        missed_sessions=missed,
+        missed_days=missed,
         ott_extension=max(0, unchanged.overall_time - planned_time),
         prescribed_tumour_bed=target_tumour,
         prescribed_normal_bed=target_normal,
@@ -233,7 +261,7 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
         delivered_normal_bed=delivered_normal,
         unchanged=unchanged,
         dose_adjustment=adjusted,
-        added_fractions=_closest_added_fractions(option, remaining, len(post_gap_dates), dose),
+        added_fractions=_closest_added_fractions(option, remaining, maximum, dose),
         bid=bid,
     )
 

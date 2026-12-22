@@ -28,7 +28,7 @@ def enter_example_4(app):
 
 
 def calculate(app):
-    app.button[0].click().run()
+    field(app.button, "CALCULATE NEW PRESCRIPTION").click().run()
     assert not app.exception
     return app
 
@@ -64,10 +64,49 @@ def test_results_are_hidden_when_an_input_changes(app):
     assert "Press calculate again" in text
 
 
-def test_missing_start_date_is_explained(app):
-    text = page_text(calculate(app))
-    assert "Enter the date of the first fraction" in text
-    assert "Compensation Options" not in text
+def start_value(app):
+    return field(app.date_input, "Date of first fraction delivered").value
+
+
+def test_first_fraction_date_is_calculated(app):
+    # 10 fractions delivered by Friday 11 December 2026.
+    field(app.date_input, "Date of last fraction delivered").set_value(date(2026, 12, 11)).run()
+    assert start_value(app) == date(2026, 11, 30)
+    field(app.selectbox, "Prescribed fractions per day").set_value("2 (twice daily, BID)").run()
+    assert start_value(app) == date(2026, 12, 7)
+    field(app.selectbox, "Prescribed fractions per day").set_value("1 (once daily)").run()
+    field(app.multiselect, "Holidays already included in the original plan").set_value([date(2026, 12, 8)]).run()
+    assert start_value(app) == date(2026, 11, 27)
+
+
+def test_entered_first_fraction_date_is_kept_until_reset(app):
+    field(app.date_input, "Date of last fraction delivered").set_value(date(2026, 12, 11)).run()
+    field(app.date_input, "Date of first fraction delivered").set_value(date(2026, 11, 26)).run()
+    field(app.number_input, "Fractions already delivered").set_value(9).run()
+    assert start_value(app) == date(2026, 11, 26)
+    assert "more treatment day(s)" in page_text(app)
+    field(app.button, "Use calculated date").click().run()
+    assert start_value(app) == date(2026, 12, 1)
+    assert "more treatment day(s)" not in page_text(app)
+
+
+def test_clearing_the_first_fraction_date_recalculates_it(app):
+    field(app.date_input, "Date of last fraction delivered").set_value(date(2026, 12, 11)).run()
+    field(app.date_input, "Date of first fraction delivered").set_value(date(2026, 11, 26)).run()
+    field(app.date_input, "Date of first fraction delivered").set_value(None).run()
+    assert start_value(app) == date(2026, 11, 30)
+
+
+def test_twice_daily_course(app):
+    field(app.selectbox, "Prescribed fractions per day").set_value("2 (twice daily, BID)")
+    field(app.number_input, "Total Prescribed Dose (Gy)").set_value(45.0)
+    field(app.number_input, "Fractions already delivered").set_value(20)
+    field(app.date_input, "Date of last fraction delivered").set_value(date(2026, 1, 16))
+    field(app.date_input, "Expected restart date").set_value(date(2026, 1, 26))
+    text = page_text(calculate(app.run()))
+    assert start_value(app) == date(2026, 1, 5)
+    assert "already given twice daily" in text
+    assert "Two fractions per treatment day" in text
 
 
 def test_holidays_can_be_marked(app):
