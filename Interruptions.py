@@ -3,6 +3,7 @@ from datetime import date, timedelta
 import streamlit as st
 
 import engine
+from presets import PRESETS
 
 # 1. Page Configuration (RadResume Identity)
 st.set_page_config(
@@ -37,66 +38,40 @@ st.sidebar.header("🧮 Radiobiological Settings")
 with st.sidebar:
     st.subheader("Clinical Protocol (Suggested Presets)")
 
-    # 1. Suggested presets
-    protocol_presets = {
-        "Head & Neck / Cervix / Lung (Fast SCC)": {
-            "cat": 1, "ab": 10.0, "k": 0.9, "tdelay": 28
-        },
-        "Oesophagus (SCC / Fast Adeno)": {
-            "cat": 1, "ab": 10.0, "k": 0.9, "tdelay": 28
-        },
-        "Gastrointestinal (Stomach, Colon, Pancreas)*": {
-            "cat": 2, "ab": 10.0, "k": 0.4, "tdelay": 21
-        },
-        "Liver (HCC - Standard Fractionation)*": {
-            "cat": 2, "ab": 10.0, "k": 0.4, "tdelay": 21
-        },
-        "Breast / Bladder (Standard)": {
-            "cat": 2, "ab": 4.0, "k": 0.5, "tdelay": 21
-        },
-        "Kidney (RCC)*": {
-            "cat": 2, "ab": 3.0, "k": 0.2, "tdelay": 0
-        },
-        "Prostate (Slow / Hypofractionated)*": {
-            "cat": 2, "ab": 3.0, "k": 0.2, "tdelay": 0
-        },
-        "Palliative Intent (Category 3)": {
-            "cat": 3, "ab": 10.0, "k": 0.0, "tdelay": 0
-        },
-        "Custom Configuration": {
-            "cat": 1, "ab": 10.0, "k": 0.6, "tdelay": 28
-        }
-    }
-
-    # 2. Main clinical selector
+    # 1. Main clinical selector
     selected_protocol = st.selectbox(
         "Select Treatment Site / Intent",
-        list(protocol_presets.keys()),
-        help="Automatically loads RCR parameters. These can be overridden in the Advanced menu."
+        list(PRESETS),
+        help="Loads suggested values from the literature. You can edit all of them below."
     )
-    st.caption("* Note: K estimated by extrapolation for these sites — limited direct RCR evidence.")
 
-    # Load the selected preset
-    preset = protocol_presets[selected_protocol]
+    # 2. Load the selected preset and show where its values come from
+    preset = PRESETS[selected_protocol]
     cat_labels = {1: "Category 1 (Fast)", 2: "Category 2 (Standard)", 3: "Category 3 (Palliative)"}
-    rcr_category_num = preset['cat']
-
-
+    st.caption(f"**Evidence for K:** {preset.evidence}")
+    with st.expander("📚 Where these values come from"):
+        st.markdown(preset.basis)
+        for source in preset.sources:
+            st.markdown(f"- [{source.label}]({source.url})")
+        st.caption("K is a BED loss per day. Publications often report it as dose in 2 Gy fractions (EQD2): "
+                   "K = EQD2 loss × (1 + 2 / (α/β)).")
 
     # 3. Advanced parameters, hidden by default
     with st.expander("⚙️ Modify selected Radiobiology Parameters"):
-        st.caption("Override default RCR values if clinically justified.")
+        st.caption("Suggested values only. Change any of them if clinically justified.")
 
-        rcr_category_num = st.number_input("RCR Category", min_value=1, max_value=3, value=preset['cat'])
-        tumour_ab = st.number_input("Tumour α/β (Gy)", min_value=1.0, value=preset['ab'], step=0.5)
-        k_factor = st.number_input("K Factor (Gy/day)", min_value=0.0, value=preset['k'], step=0.1)
-        t_delay = st.number_input("T_delay (Days)", min_value=0, value=preset['tdelay'], step=1)
+        rcr_category_num = st.number_input("RCR Category", min_value=1, max_value=3, value=preset.category)
+        tumour_ab = st.number_input("Tumour α/β (Gy)", min_value=1.0, value=preset.tumour_ab, step=0.5)
+        k_factor = st.number_input("K Factor (Gy/day)", min_value=0.0, value=preset.k_factor, step=0.1)
+        t_delay = st.number_input("T_delay (Days)", min_value=0, value=preset.t_delay, step=1)
 
         st.divider()
         st.caption("Normal Tissue (OARs)")
         normal_ab = st.number_input("Normal Tissue α/β (Gy)", min_value=1.0, value=3.0, step=0.5)
 
     # 4. Always show the parameters in use
+    is_edited = (rcr_category_num, tumour_ab, k_factor, t_delay) != (
+        preset.category, preset.tumour_ab, preset.k_factor, preset.t_delay)
     st.info(f"""
         **{cat_labels[rcr_category_num]}**
         - **Tumour α/β:** {tumour_ab} Gy
@@ -104,6 +79,8 @@ with st.sidebar:
         - **T_delay:** {t_delay} days
         - **OARs α/β:** {normal_ab} Gy
         """)
+    if is_edited:
+        st.caption("✏️ Edited: these values differ from the suggested ones.")
 
     st.divider()
     st.caption("Global LQ Model Configuration.")
@@ -247,6 +224,26 @@ with col_input:
 # =============================================================
 
 
+def show_priority_alert(extension, category):
+    """Urgency of the delay for radical treatment (RCR Sections 3.1 and 3.2)."""
+    if category == 2:
+        if extension > 5:
+            st.error(
+                f"🔴 **RCR CATEGORY 2:** OTT prolongation of **{extension} days** exceeds 5 days. Some form of compensation should be introduced (RCR Section 3.2). Transfer to matched linac is the preferred first option (RCR Section 5.1).")
+        elif extension > 2:
+            st.warning(
+                f"⚠️ **RCR CATEGORY 2:** OTT prolongation of **{extension} days** exceeds the recommended 2 days. Up to 5 days may not affect outcome, but no safe limit has been established. Avoid further delay and consider compensation (RCR Section 3.2).")
+        else:
+            st.info(
+                f"ℹ️ **RCR CATEGORY 2:** OTT prolonged by {extension} day(s), within the recommended 2-day limit. Avoid further delay (RCR Section 3.2).")
+    elif extension > 2:
+        st.error(
+            f"🔴 **RCR PRIORITY ACTION:** OTT prolongation of **{extension} days** exceeds the 2-day standard. Immediate compensation required. Transfer to matched linac is the preferred first option (RCR Section 5.1).")
+    else:
+        st.warning(
+            f"⚠️ OTT prolonged by {extension} day(s). Compensation recommended per RCR guidelines.")
+
+
 def show_normal_tissue_check(option):
     """Whole-course normal tissue BED against the prescription (RCR Appendix B, Example 3)."""
     excess = option.normal_bed_excess_pct
@@ -279,13 +276,10 @@ with col_results:
         remaining = inputs.remaining_fractions
         extension = result.ott_extension
 
-        # --- MAJOR 4: Priority Action Alert ---
-        if extension > 2 and not is_palliative:
-            st.error(
-                f"🔴 **RCR PRIORITY ACTION:** OTT prolongation of **{extension} days** exceeds the 2-day standard. Immediate compensation required. Transfer to matched linac is the preferred first option (RCR Section 5.1).")
-        elif extension in [1, 2] and not is_palliative:
-            st.warning(
-                f"⚠️ OTT prolonged by {extension} day(s). Compensation recommended per RCR guidelines.")
+        # --- Priority alert by RCR category ---
+        # SABR is excluded: the guideline has no thresholds for it.
+        if extension > 0 and not is_palliative and not is_sabr:
+            show_priority_alert(extension, rcr_category_num)
 
         st.subheader("🎯 Compensation Options")
         st.write("")
@@ -306,6 +300,12 @@ with col_results:
                 st.success(
                     f"✅ **RCR Category 3:** Prolongation of {extension} days is within acceptable range. No extra compensation strictly required.")
 
+        elif is_sabr:
+            st.error(
+                "🚫 **NO DOSE CALCULATION FOR SABR:** There are not enough clinical data to estimate the effect of SABR delays on tumour control, so no dose change is proposed (RCR Section 5.5).")
+            st.info(
+                f"📅 **Action:** Resume the remaining {remaining} fraction(s) of {dose_per_fraction:.2f} Gy on non-consecutive days. Twice-daily or accelerated treatment is not appropriate. Any other change needs a decision by the clinical team.")
+
         else:
             # --- PREFERRED CLINICAL OPTION (PERMANENT BANNER) ---
             st.markdown("""
@@ -324,10 +324,7 @@ with col_results:
 
             with tab1:
                 bid = result.bid
-                if is_sabr:
-                    st.error(
-                        "🚫 **BID CONTRAINDICATED:** Accelerated scheduling is not appropriate for SABR. Treatment on non-consecutive days should resume after any delay (RCR Section 5.5).")
-                elif dose_per_fraction > 2.2:
+                if dose_per_fraction > 2.2:
                     st.error(
                         f"🚫 **BID NOT RECOMMENDED:** Current fraction size is {dose_per_fraction:.2f} Gy, exceeding the RCR limit of 2.2 Gy for twice-daily treatment (RCR 4th Ed., Section 5.2). Risk of incomplete repair.")
                 elif bid.bid_days == 0:
@@ -390,17 +387,19 @@ with col_results:
         # =========================================================
         # --- INTERNAL VERIFICATION PANEL (QA) --------------------
         # =========================================================
-        options_table = [("No compensation", result.unchanged)]
-        if not is_palliative:
-            options_table.append(("Dose adjustment", result.dose_adjustment))
-            if result.added_fractions:
-                options_table.append(("Add fractions", result.added_fractions))
-        rows = "\n".join(
-            f"| {name} | {o.fractions} × {o.dose_per_fraction:.2f} Gy | {o.end_date} | {o.overall_time} | {o.tumour_bed:.3f} | {o.normal_bed:.3f} |"
-            for name, o in options_table)
+        if not is_sabr:
+            # Not shown for SABR, where these estimates are not valid.
+            options_table = [("No compensation", result.unchanged)]
+            if not is_palliative:
+                options_table.append(("Dose adjustment", result.dose_adjustment))
+                if result.added_fractions:
+                    options_table.append(("Add fractions", result.added_fractions))
+            rows = "\n".join(
+                f"| {name} | {o.fractions} × {o.dose_per_fraction:.2f} Gy | {o.end_date} | {o.overall_time} | {o.tumour_bed:.3f} | {o.normal_bed:.3f} |"
+                for name, o in options_table)
 
-        with st.expander("🛠️ Internal Calculation Verification Panel (QA)"):
-            st.markdown(f"""
+            with st.expander("🛠️ Internal Calculation Verification Panel (QA)"):
+                st.markdown(f"""
 *Exact values calculated by the radiobiological engine for validation:*
 
 **⏳ Times & Constants**
@@ -431,7 +430,7 @@ with col_results:
         st.divider()
 
         bid_available = (result.bid.feasible and result.bid.bid_days > 0
-                         and not is_sabr and dose_per_fraction <= 2.2)
+                         and dose_per_fraction <= 2.2)
         bid_line = (f"{result.bid.bid_days} BID day(s), ≥6 h interval" if bid_available
                     else "not required" if result.bid.bid_days == 0
                     else "not available for this case")
@@ -453,6 +452,11 @@ with col_results:
             compensation_text = f"""ACTION PLAN (PALLIATIVE)
 [ ] Complete the original {remaining} pending fractions
 [ ] Other: _______________________"""
+        elif is_sabr:
+            compensation_text = f"""ACTION PLAN (SABR)
+No dose calculation: insufficient clinical data (RCR §5.5)
+[ ] Resume the remaining {remaining} fraction(s) on non-consecutive days
+[ ] Other: _______________________"""
 
         report_text = f"""RadResume — RCR Interruption Audit Record
 {'=' * 50}
@@ -466,6 +470,8 @@ Tumour α/β          : {tumour_ab} Gy
 K factor            : {k_factor} Gy/day
 T_delay             : {t_delay} days
 Normal tissue α/β   : {normal_ab} Gy
+Parameter values    : {"Edited by the user" if is_edited else "Suggested preset"}
+Evidence for preset K : {preset.evidence}
 
 ORIGINAL PRESCRIPTION
 Total dose          : {total_dose} Gy

@@ -17,7 +17,7 @@ Unscheduled interruptions in radical radiotherapy allow tumour cells to repopula
 ## 🌟 Key Features
 
 *   **Strict RCR Compliance:** Uses the exact mathematical formulations from RCR Appendix B (Equation B), properly handling Overall Treatment Time (OTT) extensions, $T_{delay}$, and tumor repopulation ($K$ factors).
-*   **Suggested Clinical Presets:** Includes a comprehensive database of predefined radiobiological parameters (Category, $\alpha/\beta$, $K$, $T_{delay}$) for common treatment sites (e.g., Head & Neck, Prostate, Gastrointestinal, Palliative).
+*   **Suggested Clinical Presets:** Loads literature-based parameters (Category, $\alpha/\beta$, $K$, $T_{delay}$) for common treatment sites (e.g., Head & Neck, Prostate, Rectum, Palliative). Each one shows its sources and evidence level, and every value can be edited.
 *   **Full Treatment Calendar:** Builds the planned and the actual schedule day by day, with rest days and holidays, so OTT and the days needed by every option come from real dates.
 *   **Hierarchical Action Plans:** Suggests compensations following the clinical priority established by the RCR:
     1.  Linac Transfer / Weekend Treatments.
@@ -46,6 +46,29 @@ To run RadResume locally, you need Python installed on your system. Follow these
     ```bash
     streamlit run Interruptions.py
    
+## 📚 Suggested Parameters
+
+These are starting values, not recommendations. The RCR guideline only gives K and T_delay for Head & Neck. Sources for each site are in `presets.py` and in the app.
+
+| Site | RCR category | Tumour α/β (Gy) | K (Gy/day, BED) | T_delay (days) | Evidence for K |
+| --- | --- | --- | --- | --- | --- |
+| Head & Neck (SCC) | 1 | 10 | 0.9 | 28 | Clinical data for this tumour |
+| Cervix (SCC) | 1 | 10 | 0.9 | 19 | Clinical data for this tumour |
+| Lung (NSCLC) | 1 | 10 | 0.5 | 20 | Limited or conflicting clinical data |
+| Lung (SCLC, once-daily) | 1 | 10 | 0.9 | 28 | No published K found: assumed value |
+| Oesophagus (SCC / Adenocarcinoma) | 1 | 10 | 0.7 | 28 | Limited or conflicting clinical data |
+| Anus / Skin / Vulva / Vagina (SCC) | 1 | 10 | 0.9 | 28 | No published K found: assumed value |
+| Bladder | 1 | 10 | 0.4 | 35 | Clinical data for this tumour |
+| Breast | 2 | 3.5 | 0.6 | 21 | Limited or conflicting clinical data |
+| Prostate | 2 | 1.6 | 0.5 | 31 | Limited or conflicting clinical data |
+| Rectum | 2 | 10 | 0.4 | 0 | Limited or conflicting clinical data |
+| Stomach / Colon / Pancreas | 2 | 10 | 0.4 | 21 | No published K found: assumed value |
+| Liver (HCC, standard fractionation) | 2 | 15 | 0.5 | 0 | Limited or conflicting clinical data |
+| Kidney (RCC) | 2 | 3 | 0.2 | 0 | No published K found: assumed value |
+| Palliative Intent (Category 3) | 3 | 10 | 0 | 0 | Not applicable |
+
+K is a loss of **BED** per day. Many papers report the loss in 2 Gy fractions (EQD2) instead: K = EQD2 loss × (1 + 2 / (α/β)).
+
 ## ✅ Tests
 
 The calculation engine (`engine.py`) is tested against the four worked examples in RCR Appendix B:
@@ -56,7 +79,7 @@ python -m pytest
 ```
 
 ## 💻 How to Use
-1. **Select Protocol:** Open the left sidebar and select the "Treatment Site / Intent". The app will automatically load the RCR-recommended radiobiological parameters. You can override these in the "Advanced Radiobiology Parameters" expander if clinically justified.
+1. **Select Protocol:** Open the left sidebar and select the "Treatment Site / Intent". The app will load suggested parameters from the literature and show where they come from. You can change any of them in the "Modify selected Radiobiology Parameters" expander if clinically justified.
 
 2. **Input Original Prescription:** Enter the total prescribed dose and the total number of fractions.
 

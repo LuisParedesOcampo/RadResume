@@ -88,3 +88,52 @@ def test_palliative_course(app):
     app.sidebar.selectbox[0].select("Palliative Intent (Category 3)").run()
     text = page_text(calculate(enter_example_4(app)))
     assert "Action Plan (Palliative)" in text
+
+
+def enter_delay(app, site, restart):
+    """50 Gy / 25 fractions; 10 delivered by Friday 16 January, finishing 6 February."""
+    app.sidebar.selectbox[0].select(site).run()
+    field(app.number_input, "Total Prescribed Dose (Gy)").set_value(50.0)
+    field(app.number_input, "Total number of fractions").set_value(25)
+    field(app.date_input, "Date of first fraction delivered").set_value(date(2026, 1, 5))
+    field(app.date_input, "Date of last fraction delivered").set_value(date(2026, 1, 16))
+    field(app.date_input, "Expected restart date").set_value(restart)
+    return calculate(app.run())
+
+
+@pytest.mark.parametrize("restart, kind, message", [
+    (date(2026, 1, 20), "warning", "OTT prolongation of **3 days**"),
+    (date(2026, 1, 22), "warning", "Avoid further delay and consider compensation"),
+    (date(2026, 1, 23), "error", "Some form of compensation should be introduced"),
+])
+def test_category_2_alerts(app, restart, kind, message):
+    enter_delay(app, "Breast", restart)
+    assert any(message in e.value for e in getattr(app, kind))
+    assert "Immediate compensation required" not in page_text(app)
+
+
+def test_category_1_alert_is_unchanged(app):
+    enter_delay(app, "Bladder", date(2026, 1, 20))
+    assert "Immediate compensation required" in page_text(app)
+
+
+def test_sabr_gets_no_dose_calculation(app):
+    field(app.checkbox, "SABR / SRS Treatment").check()
+    text = page_text(calculate(enter_example_4(app)))
+    assert "NO DOSE CALCULATION FOR SABR" in text
+    assert "non-consecutive days" in text
+    for hidden in ("Deliver:", "Total remaining:", "Dose adjustment", "PRIORITY ACTION"):
+        assert hidden not in text
+
+
+def test_every_preset_loads_and_stays_editable(app):
+    from presets import PRESETS
+    for name, preset in PRESETS.items():
+        app.sidebar.selectbox[0].select(name).run()
+        assert not app.exception
+        assert field(app.number_input, "K Factor (Gy/day)").value == preset.k_factor
+        assert field(app.number_input, "T_delay (Days)").value == preset.t_delay
+    app.sidebar.selectbox[0].select("Prostate").run()
+    field(app.number_input, "K Factor (Gy/day)").set_value(0.3).run()
+    assert field(app.number_input, "K Factor (Gy/day)").value == 0.3
+    assert any("Edited" in c.value for c in app.caption)
