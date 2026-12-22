@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 import streamlit as st
 
+import calendar_view
 import engine
 from presets import PRESETS
 
@@ -164,6 +165,8 @@ with col_input:
         # Filled in below, once the rest days and holidays are known.
         start_date_area = st.container()
         restart_date = st.date_input("Expected restart date", key="restart_date")
+        # Filled in below, once every input is known.
+        calendar_area = st.container()
         treat_on_rest_days = st.checkbox(
             "Treat on rest days (weekends) after the gap",
             help="Uses every day from the restart date, including weekends, until the course is complete.")
@@ -232,6 +235,14 @@ with col_input:
     )
     errors = engine.validate(inputs)
     result = None if errors else engine.calculate(inputs)
+
+    if calendar_view.can_draw(inputs):
+        with calendar_area:
+            st.markdown(calendar_view.render(inputs, result), unsafe_allow_html=True)
+
+    if last_fraction_date.weekday() in rest_weekdays or last_fraction_date in planned_holidays | unplanned_holidays:
+        st.warning(f"⚠️ The last fraction date ({format_date(last_fraction_date)}) is a rest day or holiday. "
+                   f"Check it, unless the patient was treated that day.")
 
     if result:
         if result.missed_days == 0 and result.ott_extension == 0:

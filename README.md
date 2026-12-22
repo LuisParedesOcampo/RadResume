@@ -19,6 +19,7 @@ Unscheduled interruptions in radical radiotherapy allow tumour cells to repopula
 *   **Strict RCR Compliance:** Uses the exact mathematical formulations from RCR Appendix B (Equation B), properly handling Overall Treatment Time (OTT) extensions, $T_{delay}$, and tumor repopulation ($K$ factors).
 *   **Suggested Clinical Presets:** Loads literature-based parameters (Category, $\alpha/\beta$, $K$, $T_{delay}$) for common treatment sites (e.g., Head & Neck, Prostate, Rectum, Palliative). Each one shows its sources and evidence level, and every value can be edited.
 *   **Full Treatment Calendar:** Builds the planned and the actual schedule day by day, with rest days and holidays, so OTT and the days needed by every option come from real dates.
+*   **Visual Calendar:** Shows the first fraction, the interruption, the missed days, the restart and both end dates next to the date fields.
 *   **Hierarchical Action Plans:** Suggests compensations following the clinical priority established by the RCR:
     1.  Linac Transfer / Weekend Treatments.
     2.  BID (Twice-a-day) Scheduling.
