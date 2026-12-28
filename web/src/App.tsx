@@ -396,8 +396,8 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
           <thead>
             <tr>
               <th scope="col" rowSpan={2}>Option</th><th scope="col" rowSpan={2}>T (days)</th>
-              <th scope="colgroup" colSpan={3} class="group tissue tumour">Tumour</th>
-              <th scope="colgroup" colSpan={3} class="group tissue">Normal tissue</th>
+              <th scope="colgroup" colSpan={3} class="group tissue tumour">Tumour <span>(α/β = {inputs.tumourAb} Gy)</span></th>
+              <th scope="colgroup" colSpan={3} class="group tissue">Normal tissue <span>(α/β = {inputs.normalAb} Gy)</span></th>
             </tr>
             <tr>
               {["tumour", "normal"].map((tissue) => (
@@ -436,8 +436,7 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
         </table>
       </div>
       <p class="hint">
-        Tumour α/β = {inputs.tumourAb} Gy, K = {inputs.kFactor} Gy/day, T_delay = {inputs.tDelay} days. Normal tissue
-        α/β = {inputs.normalAb} Gy.
+        Tumour repopulation: K = {inputs.kFactor} Gy/day, T_delay = {inputs.tDelay} days.
       </p>
       <p class="hint">
         EQD2 = BED / (1 + 2 / (α/β)). Tumour values include the loss from repopulation. Change is the difference
