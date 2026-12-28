@@ -1,9 +1,10 @@
 """
 Exports what the web app takes from the Python version of RadResume:
 
-- src/data/presets.json        suggested parameters and their sources, from presets.py
-- tests/fixtures/engine.json   results of the calculation engine (engine.py, recovery_options.py)
-- tests/fixtures/app.json      texts and tables displayed by the Streamlit app (Interruptions.py)
+- src/data/presets.json          suggested parameters and their sources, from presets.py
+- tests/fixtures/engine.json     results of the calculation engine (engine.py, recovery_options.py)
+- tests/fixtures/calendar.json  days and key drawn by calendar_view.py
+- tests/fixtures/app.json        texts and tables displayed by the Streamlit app (Interruptions.py)
 
 The web tests compare the TypeScript results with these files.
 
@@ -25,6 +26,7 @@ WEB = Path(__file__).resolve().parents[1]
 ROOT = WEB.parent
 sys.path.insert(0, str(ROOT))
 
+import calendar_view  # noqa: E402
 import engine  # noqa: E402
 import presets  # noqa: E402
 import recovery_options  # noqa: E402
@@ -207,6 +209,37 @@ def export_engine():
     return {"cases": cases}
 
 
+def calendar_case(inputs):
+    """Every day of the calendar, read from the HTML drawn by the Streamlit app."""
+    result = None if engine.validate(inputs) else engine.calculate(inputs)
+    options = recovery_options.list_options(inputs, result) if result else []
+    html = calendar_view.render(inputs, result, options)
+    calendars, key = html.split('<div class="rr-key">')
+    months = []
+    for table in calendars.split("<table>")[1:]:
+        cells = re.findall(r'<td>(?:<span class="([^"]*)"(?: title="([^"]*)")?>(\d+)'
+                           r'(?:<span class="rr-badge">(\w+)</span>)?</span>)?</td>', table)
+        months.append({
+            "title": re.search(r"<caption>(.*?)</caption>", table)[1],
+            "days": [[number, classes.replace("rr-day ", "").replace("rr-", ""), title, badge]
+                     for classes, title, number, badge in cells],
+        })
+    return {
+        "inputs": plain(asdict(inputs)),
+        "months": months,
+        "key": [clean(row) for row in re.findall(r"<span>(.*?)</span></div>", key)],
+        "cut": "months are shown" in html,
+    }
+
+
+def export_calendar():
+    rng = Rng(12)
+    cases = [*named_cases().values(), *(random_case(rng) for _ in range(40)),
+             rcr(25, day(5, 4), date(2062, 2, 23))]  # mistyped year
+    return {"cases": [calendar_case(c) for c in cases if calendar_view.can_draw(c)],
+            "notDrawn": [plain(asdict(c)) for c in cases if not calendar_view.can_draw(c)]}
+
+
 def app_cases():
     """Site, intent and dates of the cases run in the real Streamlit app."""
     rng = Rng(7)
@@ -289,6 +322,7 @@ def main():
     outputs = {
         WEB / "src/data/presets.json": (export_presets(), 2),
         WEB / "tests/fixtures/engine.json": (export_engine(), None),
+        WEB / "tests/fixtures/calendar.json": (export_calendar(), None),
         WEB / "tests/fixtures/app.json": (export_app(), None),
     }
     stale = []

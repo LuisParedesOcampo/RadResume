@@ -119,3 +119,29 @@ details ul { margin-top: 8px; padding-left: 20px; }
 tbody th, th:first-child { text-align: left; }
 .date { white-space: nowrap; }
 @media (min-width: 641px) { .double { grid-column: span 2; } }
+
+.holidays { display: grid; gap: 8px; align-content: start; justify-items: start; }
+.holidays .field { width: 100%; }
+.holidays ul { padding-left: 20px; }
+
+.calendar { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px 28px; align-items: start; }
+.calendar table { max-width: 320px; table-layout: fixed; border-collapse: separate; border-spacing: 3px; }
+.calendar caption { padding-bottom: 4px; font-weight: 650; text-align: left; }
+.calendar :is(th, td) { padding: 0; border: 0; text-align: center; }
+.day { position: relative; display: block; height: 32px; border: 2px solid transparent; border-radius: 6px; line-height: 28px; text-align: center; font-size: 15px; }
+.day.treated { background: #b9dcc5; }
+.day.missed { background: #ffd0a8; text-decoration: line-through; }
+.day.remaining { background: #b8cdf5; }
+.day.extra { background: #e4ecfc; }
+.day.closed { color: #747a86; }
+.day.outside { color: #a5aab4; }
+.day.first { background: var(--green); color: #fff; font-weight: 650; }
+.day.last { background: var(--red); color: #fff; font-weight: 650; }
+.day.restart { background: #1f56b3; color: #fff; font-weight: 650; }
+.day.option { border: 2px solid #693cc3; }
+.day.planned-end { border: 2px dashed var(--ink); }
+.day.new-end { border: 2px solid var(--ink); }
+.letter { position: absolute; top: -8px; right: -5px; padding: 0 4px; border-radius: 5px; background: #693cc3; color: #fff; font-size: 12px; font-weight: 650; line-height: 15px; letter-spacing: 1px; }
+.key { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 20px; margin-top: 8px; list-style: none; font-size: 15px; }
+.key li { display: flex; align-items: center; gap: 10px; }
+.key .day { flex: none; width: 32px; }

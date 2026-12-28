@@ -22,6 +22,8 @@ export interface Form {
   start: string | null;
   treatOnRestDays: boolean;
   restWeekdays: number[];
+  /** `planned`: the original plan already allowed for it. */
+  holidays: { date: string; planned: boolean }[];
   palliative: boolean;
   sabr: boolean;
 }
@@ -45,7 +47,7 @@ export function initialForm(now: Day = today()): Form {
     ...presetFields(Object.keys(PRESETS)[0]), normalAb: "3",
     totalDose: "60", totalFractions: "30", fractionsPerDay: 1, delivered: "10",
     lastFraction: toIso(last), restart: toIso(restart), start: null,
-    treatOnRestDays: false, restWeekdays: [SATURDAY, SUNDAY], palliative: false, sabr: false,
+    treatOnRestDays: false, restWeekdays: [SATURDAY, SUNDAY], holidays: [], palliative: false, sabr: false,
   };
 }
 
@@ -64,6 +66,18 @@ function readDate(text: string): { value: Day; error: null } | { value: null; er
   return { value: day, error: null };
 }
 
+/** A date to add to the holidays. */
+export function readHoliday(text: string, form: Form) {
+  const day = readDate(text);
+  if (day.error !== null) return day;
+  if (form.holidays.some((h) => h.date === text)) return { value: null, error: "This holiday is already in the list" };
+  if (form.restWeekdays.includes(weekday(day.value))) return { value: null, error: "This date is already a rest day" };
+  return day;
+}
+
+const holidaySet = (form: Form, planned: boolean): Set<Day> =>
+  new Set(form.holidays.filter((h) => h.planned === planned).map((h) => parseDay(h.date)!));
+
 /** Every field with its value or its error, and the engine inputs once all of them are valid. */
 export function readForm(form: Form) {
   const fractions = { min: 1, max: MAX_FRACTIONS, integer: true };
@@ -79,9 +93,12 @@ export function readForm(form: Form) {
     restart: readDate(form.restart),
   };
   const restWeekdays = new Set(form.restWeekdays);
+  const plannedHolidays = holidaySet(form, true);
+  const unplannedHolidays = holidaySet(form, false);
   const { lastFraction, delivered } = fields;
   const suggestedStart = lastFraction.value === null || delivered.value === null ? null
-    : suggestStartDate(lastFraction.value, delivered.value, form.fractionsPerDay, restWeekdays, new Set());
+    : suggestStartDate(lastFraction.value, delivered.value, form.fractionsPerDay, restWeekdays,
+      new Set([...plannedHolidays, ...unplannedHolidays]));
   const start = form.start === null ? { value: suggestedStart, error: null } : readDate(form.start);
 
   const f = fields;
@@ -90,7 +107,7 @@ export function readForm(form: Form) {
     totalDose: f.totalDose.value!, totalFractions: f.totalFractions.value!, deliveredFractions: f.delivered.value!,
     startDate: start.value, lastFractionDate: f.lastFraction.value!, restartDate: f.restart.value!,
     tumourAb: f.tumourAb.value!, kFactor: f.kFactor.value!, tDelay: f.tDelay.value!, normalAb: f.normalAb.value!,
-    restWeekdays, plannedHolidays: new Set(), unplannedHolidays: new Set(),
+    restWeekdays, plannedHolidays, unplannedHolidays,
     treatOnRestDays: form.treatOnRestDays, fractionsPerDay: form.fractionsPerDay,
   };
   return { fields, start, suggestedStart, inputs };
