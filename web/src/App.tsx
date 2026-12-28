@@ -140,8 +140,62 @@ function Settings({ form, read, update }: { form: Form; read: Read; update: Upda
   );
 }
 
+/** Where the first and last fraction dates come from, and what to check about them. */
+function DatesNote({ form, read, update }: { form: Form; read: Read; update: Update }) {
+  const { lastFraction, isLastCalculated, areBothEntered, isDeliveredMissing, isLastInFuture, mismatch } = read;
+  const calculateFirst = () => update({ start: null });
+  const calculateLast = () => update({ lastFraction: null });
+  if (areBothEntered) {
+    return (
+      <>
+        <p class="hint">
+          Both dates entered by you.{" "}
+          <button type="button" class="link" onClick={calculateFirst}>Calculate the first date</button>{" "}
+          <button type="button" class="link" onClick={calculateLast}>Calculate the last date</button>
+        </p>
+        {mismatch !== 0 && (
+          <p class="notice warn">
+            {mismatch > 0
+              ? `${mismatch} treatment day(s) between these dates have no fraction.`
+              : `The fractions delivered need ${-mismatch} more treatment day(s) than there are between these dates.`}
+            {" "}The dates you entered are used.
+          </p>
+        )}
+      </>
+    );
+  }
+  if (isLastCalculated) {
+    return (
+      <>
+        <p class="hint">
+          {isDeliveredMissing
+            ? "The last fraction date is calculated once you enter the fractions delivered."
+            : "Last fraction date calculated from the first one. If sessions were missed before this gap, enter the real date."}
+          {" "}<button type="button" class="link" onClick={calculateFirst}>Calculate the first date instead</button>
+        </p>
+        {isLastInFuture && (
+          <p class="notice warn">
+            The calculated last fraction ({formatDay(lastFraction.value!)}) is later than today. Check the first date and
+            the fractions delivered.
+          </p>
+        )}
+      </>
+    );
+  }
+  return (
+    <p class="hint">
+      {form.lastFraction === null
+        && `Enter the first or the last fraction date, and the other one is calculated. Until then, the last one is ${formatDay(lastFraction.value!)}. `}
+      {isDeliveredMissing ? "The first fraction date is calculated once you enter the fractions delivered."
+        : form.alternateDays
+        ? "The first fraction date shown is the latest possible one. The course may have started earlier, for example on a Tuesday instead of a Wednesday, so check it against the treatment record."
+        : "First fraction date calculated from the last one. If sessions were missed before this gap, enter the real date."}
+    </p>
+  );
+}
+
 function CourseForm({ form, read, update }: { form: Form; read: Read; update: Update }) {
-  const { fields, start, suggestedStart, inputs, isDeliveredMissing, deliveredError } = read;
+  const { fields, start, lastFraction, inputs, isDeliveredMissing, deliveredError } = read;
   const dose = fields.totalDose.value !== null && fields.totalFractions.value !== null
     ? fields.totalDose.value / fields.totalFractions.value : null;
   const toggleRestDay = (day: number, isRest: boolean) =>
@@ -185,33 +239,22 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
             onChange={(delivered) => update({ delivered })}>
             {isDeliveredMissing && <p class="hint">Enter the fractions given before the gap.</p>}
           </Field>
-          <Field id="last-fraction" type="date" label="Last fraction delivered" value={form.lastFraction}
-            error={fields.lastFraction.error} onChange={(lastFraction) => update({ lastFraction })}>
-            <p class="hint">{dayHint(fields.lastFraction.value)}</p>
+          <Field id="last-fraction" type="date" label="Last fraction delivered" error={lastFraction.error}
+            value={form.lastFraction ?? (lastFraction.value === null ? "" : toIso(lastFraction.value))}
+            onChange={(value) => update({ lastFraction: value })}>
+            <p class="hint">{dayHint(lastFraction.value)}</p>
           </Field>
           <Field id="restart" type="date" label="Expected restart" value={form.restart}
             error={fields.restart.error} onChange={(restart) => update({ restart })}>
             <p class="hint">{dayHint(fields.restart.value)}</p>
           </Field>
           <Field id="start" type="date" label="First fraction delivered" error={start.error}
-            value={form.start ?? (suggestedStart === null ? "" : toIso(suggestedStart))}
+            value={form.start ?? (start.value === null ? "" : toIso(start.value))}
             onChange={(value) => update({ start: value })}>
             <p class="hint">{dayHint(start.value)}</p>
           </Field>
         </div>
-        <p class="hint">
-          {form.start === null
-            ? isDeliveredMissing
-              ? "The first fraction date is calculated automatically once you enter the fractions delivered."
-              : form.alternateDays
-              ? "The first fraction date shown is the latest possible one. The course may have started earlier, for example on a Tuesday instead of a Wednesday, so check it against the treatment record."
-              : "The first fraction date is calculated automatically. Change it only if sessions were missed before this gap."
-            : <>
-                First fraction date entered by you.
-                {suggestedStart !== null && ` Calculated date: ${formatDay(suggestedStart)}.`}{" "}
-                <button type="button" class="link" onClick={() => update({ start: null })}>Use calculated date</button>
-              </>}
-        </p>
+        <DatesNote form={form} read={read} update={update} />
         <Check id="weekends" label="Treat on rest days (weekends) after the gap" checked={form.treatOnRestDays}
           hint={form.alternateDays
             ? "Counts weekends as treatment days from the restart date, and keeps the free day between fractions."
@@ -390,11 +433,12 @@ function download(text: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function AuditRecord({ form, inputs, result, intent }: {
-  form: Form; inputs: CourseInputs; result: InterruptionResult; intent: Intent;
+function AuditRecord({ form, read, inputs, result, intent }: {
+  form: Form; read: Read; inputs: CourseInputs; result: InterruptionResult; intent: Intent;
 }) {
   const record = buildAuditRecord({
-    inputs, result, intent, site: form.site, category: form.category, isStartEntered: form.start !== null, today: today(),
+    inputs, result, intent, site: form.site, category: form.category, isStartEntered: form.start !== null,
+    isLastCalculated: read.isLastCalculated, today: today(),
   });
   return (
     <section aria-label="Audit record">
@@ -455,7 +499,7 @@ export function App() {
             <section aria-label="Delay"><Notices messages={delaySummary(inputs, result)} /></section>
             <Compensation inputs={inputs} result={result} intent={intent} />
             {intent !== "sabr" && <BedTable inputs={inputs} result={result} intent={intent} />}
-            <AuditRecord form={form} inputs={inputs} result={result} intent={intent} />
+            <AuditRecord form={form} read={read} inputs={inputs} result={result} intent={intent} />
           </>
         )}
       </main>

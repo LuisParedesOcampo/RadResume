@@ -137,6 +137,19 @@ export function suggestStartDate(
   return day;
 }
 
+/**
+ * Last fraction date if every treatment day from `firstFraction` was used.
+ * `firstFraction` itself always counts, even when it falls on a rest day.
+ */
+export function suggestLastDate(
+  firstFraction: Day, delivered: number, fractionsPerDay: number, restWeekdays: Weekdays, closures: Days, interval = 1,
+): Day | null {
+  if (restWeekdays.size >= 7) return null;
+  const later = treatmentDates(
+    firstFraction + interval, daysFor(delivered, fractionsPerDay) - 1, restWeekdays, closures, interval);
+  return later.at(-1) ?? firstFraction;
+}
+
 /** Treatment days from `first` to `last`, both included, at least `interval` days apart. */
 function treatmentDaysBetween(first: Day, last: Day, restWeekdays: Weekdays, closures: Days, interval = 1): Day[] {
   const days: Day[] = [];

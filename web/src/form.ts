@@ -1,6 +1,6 @@
 /** What the user types, and how it becomes the inputs of the engine. */
 import { formatDay, parseDay, SATURDAY, SUNDAY, today, toIso, weekday, type Day } from "./dates";
-import { suggestStartDate, type CourseInputs } from "./engine";
+import { deliveryMismatch, suggestLastDate, suggestStartDate, type CourseInputs } from "./engine";
 import { parseNumber } from "./format";
 import type { Intent } from "./guidance";
 import { PRESETS } from "./presets";
@@ -18,9 +18,12 @@ export interface Form {
   /** One fraction with at least one free day before the next. */
   alternateDays: boolean;
   delivered: string;
-  lastFraction: string;
+  /** Null while the last fraction date is not entered: calculated from the first one, or `defaultLast`. */
+  lastFraction: string | null;
+  /** Used until one of the two dates is entered: today, or the treatment day before. */
+  defaultLast: string;
   restart: string;
-  /** Null while the first fraction date is the calculated one. */
+  /** Null while the first fraction date is not entered: calculated from the last one. */
   start: string | null;
   treatOnRestDays: boolean;
   restWeekdays: number[];
@@ -50,7 +53,7 @@ export function initialForm(now: Day = today()): Form {
     totalDose: "60", totalFractions: "30", fractionsPerDay: 1, alternateDays: false,
     // Left for the user: any default could pass for real data, or exceed a short course.
     delivered: "",
-    lastFraction: toIso(last), restart: toIso(restart), start: null,
+    lastFraction: null, defaultLast: toIso(last), restart: toIso(restart), start: null,
     treatOnRestDays: false, restWeekdays: [SATURDAY, SUNDAY], holidays: [], palliative: false, sabr: false,
   };
 }
@@ -83,7 +86,7 @@ const holidaySet = (form: Form, planned: boolean): Set<Day> =>
   new Set(form.holidays.filter((h) => h.planned === planned).map((h) => parseDay(h.date)!));
 
 /** Every field with its value or its error, and the engine inputs once all of them are valid. */
-export function readForm(form: Form) {
+export function readForm(form: Form, now: Day = today()) {
   const fractions = { min: 1, max: MAX_FRACTIONS, integer: true };
   const fields = {
     tumourAb: parseNumber(form.tumourAb, { min: 1 }),
@@ -93,23 +96,32 @@ export function readForm(form: Form) {
     totalDose: parseNumber(form.totalDose, { min: 0.1 }),
     totalFractions: parseNumber(form.totalFractions, fractions),
     delivered: parseNumber(form.delivered, fractions),
-    lastFraction: readDate(form.lastFraction),
     restart: readDate(form.restart),
   };
   const restWeekdays = new Set(form.restWeekdays);
   const plannedHolidays = holidaySet(form, true);
   const unplannedHolidays = holidaySet(form, false);
-  const { lastFraction, delivered } = fields;
+  const closures = new Set([...plannedHolidays, ...unplannedHolidays]);
+  const { delivered } = fields;
+  const interval = form.alternateDays ? 2 : 1;
+
+  // Each date is calculated from the other one. A date the user entered is never replaced.
+  const enteredStart = form.start === null ? null : readDate(form.start);
+  const isLastCalculated = form.lastFraction === null && enteredStart !== null && restWeekdays.size < 7;
+  const lastFraction = !isLastCalculated ? readDate(form.lastFraction ?? form.defaultLast) : {
+    value: enteredStart.value === null || delivered.value === null ? null
+      : suggestLastDate(enteredStart.value, delivered.value, form.fractionsPerDay, restWeekdays, closures, interval),
+    error: null,
+  };
   const suggestedStart = lastFraction.value === null || delivered.value === null ? null
-    : suggestStartDate(lastFraction.value, delivered.value, form.fractionsPerDay, restWeekdays,
-      new Set([...plannedHolidays, ...unplannedHolidays]), form.alternateDays ? 2 : 1);
-  const start = form.start === null ? { value: suggestedStart, error: null } : readDate(form.start);
+    : suggestStartDate(lastFraction.value, delivered.value, form.fractionsPerDay, restWeekdays, closures, interval);
+  const start = enteredStart ?? { value: suggestedStart, error: null };
 
   const f = fields;
-  const isValid = start.error === null && Object.values(fields).every((field) => field.error === null);
+  const isValid = start.error === null && lastFraction.error === null && Object.values(fields).every((field) => field.error === null);
   const inputs: CourseInputs | null = !isValid ? null : {
     totalDose: f.totalDose.value!, totalFractions: f.totalFractions.value!, deliveredFractions: f.delivered.value!,
-    startDate: start.value, lastFractionDate: f.lastFraction.value!, restartDate: f.restart.value!,
+    startDate: start.value, lastFractionDate: lastFraction.value!, restartDate: f.restart.value!,
     tumourAb: f.tumourAb.value!, kFactor: f.kFactor.value!, tDelay: f.tDelay.value!, normalAb: f.normalAb.value!,
     restWeekdays, plannedHolidays, unplannedHolidays,
     treatOnRestDays: form.treatOnRestDays, fractionsPerDay: form.fractionsPerDay, alternateDays: form.alternateDays,
@@ -121,9 +133,17 @@ export function readForm(form: Form) {
   const deliveredError = isDeliveredMissing ? null
     : delivered.value !== null && total !== null && delivered.value >= total ? `Must be fewer than the ${total} prescribed`
     : delivered.error;
-  const isOnlyDeliveredMissing = isDeliveredMissing && start.error === null
+  const isOnlyDeliveredMissing = isDeliveredMissing && start.error === null && lastFraction.error === null
     && Object.values(fields).every((field) => field === delivered || field.error === null);
-  return { fields, start, suggestedStart, inputs, isDeliveredMissing, isOnlyDeliveredMissing, deliveredError };
+  const areBothEntered = form.start !== null && form.lastFraction !== null;
+  const canCompare = areBothEntered && inputs !== null && start.value! <= lastFraction.value!;
+  return {
+    fields, start, lastFraction, inputs, isLastCalculated, areBothEntered,
+    /** Treatment days between two entered dates beyond those the fractions needed. Negative: too few. */
+    mismatch: canCompare ? deliveryMismatch(inputs) : 0,
+    isLastInFuture: isLastCalculated && lastFraction.value !== null && lastFraction.value > now,
+    isDeliveredMissing, isOnlyDeliveredMissing, deliveredError,
+  };
 }
 
 /** For example "Fri 16 Jan 2026": lets the user check the weekday of a date field. */
