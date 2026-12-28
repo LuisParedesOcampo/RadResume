@@ -85,7 +85,7 @@ ORIGINAL PRESCRIPTION
 Total dose          : ${decimal(inputs.totalDose)} Gy
 Total fractions     : ${inputs.totalFractions} fx
 Dose per fraction   : ${fixed(dosePerFraction(inputs))} Gy
-Fractions per day   : ${inputs.fractionsPerDay}
+Fractions per day   : ${inputs.fractionsPerDay}${inputs.alternateDays ? ", on alternate days (at least one free day between fractions)" : ""}
 Prescribed tumour BED        : ${fixed(result.prescribedTumourBed)} Gy
 Prescribed normal tissue BED : ${fixed(result.prescribedNormalBed)} Gy
 Planned end date    : ${toIso(result.plannedEndDate)}

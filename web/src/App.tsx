@@ -10,7 +10,7 @@ import {
 import { dayHint, initialForm, intentOf, isPalliative, presetFields, readForm, type Form } from "./form";
 import { fixed } from "./format";
 import {
-  addFractionsMethod, bidMethod, CATEGORIES, delaySummary, doseMethod, LEAST_PREFERRED, LINAC_TRANSFER, palliativePlan,
+  addFractionsMethod, alternateDayWarning, bidMethod, CATEGORIES, delaySummary, doseMethod, LEAST_PREFERRED, LINAC_TRANSFER, palliativePlan,
   priorityAlert, restDayWarning, sabrPlan, type Intent, type Method,
 } from "./guidance";
 import { Holidays } from "./Holidays";
@@ -159,11 +159,16 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
             error={fields.totalFractions.error} onChange={(totalFractions) => update({ totalFractions })} />
           <div class="field">
             <label for="per-day">Prescribed fractions per day</label>
-            <select id="per-day" value={form.fractionsPerDay}
-              onChange={(e) => update({ fractionsPerDay: e.currentTarget.value === "2" ? 2 : 1 })}>
+            <select id="per-day" value={form.alternateDays ? "alternate" : form.fractionsPerDay}
+              onChange={({ currentTarget: { value } }) =>
+                update({ fractionsPerDay: value === "2" ? 2 : 1, alternateDays: value === "alternate" })}>
               <option value="1">1 (once daily)</option>
               <option value="2">2 (twice daily, BID)</option>
+              <option value="alternate">1 on alternate days</option>
             </select>
+            {form.alternateDays && (
+              <p class="hint">At least one free day between fractions. Rest days and holidays are skipped.</p>
+            )}
           </div>
         </div>
         <div class="checks">
@@ -198,6 +203,8 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
           {form.start === null
             ? isDeliveredMissing
               ? "The first fraction date is calculated automatically once you enter the fractions delivered."
+              : form.alternateDays
+              ? "The first fraction date shown is the latest possible one. The course may have started earlier, for example on a Tuesday instead of a Wednesday, so check it against the treatment record."
               : "The first fraction date is calculated automatically. Change it only if sessions were missed before this gap."
             : <>
                 First fraction date entered by you.
@@ -206,7 +213,9 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
               </>}
         </p>
         <Check id="weekends" label="Treat on rest days (weekends) after the gap" checked={form.treatOnRestDays}
-          hint="Uses every day from the restart date, including weekends, until the course is complete."
+          hint={form.alternateDays
+            ? "Counts weekends as treatment days from the restart date, and keeps the free day between fractions."
+            : "Uses every day from the restart date, including weekends, until the course is complete."}
           onChange={(treatOnRestDays) => update({ treatOnRestDays })} />
         <details>
           <summary>Standard machine rest days</summary>
@@ -225,7 +234,7 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
             title="Holidays already included in the original plan"
             hint="Closed days the prescribed schedule already allowed for. They are not a delay." />
         </div>
-        {inputs && <Notices messages={restDayWarning(inputs)} />}
+        {inputs && <Notices messages={[...restDayWarning(inputs), ...alternateDayWarning(inputs)]} />}
       </section>
     </>
   );

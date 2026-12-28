@@ -21,4 +21,5 @@ export const toInputs = (i: any): CourseInputs => ({
   restWeekdays: new Set(i.rest_weekdays),
   plannedHolidays: new Set(i.planned_holidays.map(day)), unplannedHolidays: new Set(i.unplanned_holidays.map(day)),
   treatOnRestDays: i.treat_on_rest_days, fractionsPerDay: i.fractions_per_day,
+  alternateDays: false, // not in engine.py
 });

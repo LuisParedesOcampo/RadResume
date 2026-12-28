@@ -25,6 +25,8 @@ npm run build    # production files in web/dist
 - `tests/fixtures/calendar.json`: every day drawn by `calendar_view.py`, with its colours, labels and letters, and the key of the calendar.
 - `tests/fixtures/app.json`: messages, tables and audit record of the Streamlit app for 100 cases, compared word by word (without emojis).
 
+Courses on alternate days exist only in the website. `tests/alternate-days.test.ts` checks them against courses worked out by hand and against the once-daily engine with Tuesday and Thursday as rest days, which gives the same Monday, Wednesday, Friday course.
+
 After changing the Python code, run this from the repository root and commit the result. GitHub Actions fails if the files are out of date.
 
 ```bash

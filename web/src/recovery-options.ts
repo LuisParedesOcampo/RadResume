@@ -22,7 +22,7 @@ export function listOptions(inputs: CourseInputs, result: InterruptionResult): R
   if (rest) {
     options.push({
       letter: "W", name: "Weekend / rest-day treatment",
-      schedule: rest.feasible ? `${original}, using ${rest.restDaysUsed} rest day(s)` : `${original}, treating every day`,
+      schedule: rest.feasible ? `${original}, using ${rest.restDaysUsed} rest day(s)` : `${original}, ${inputs.alternateDays ? "on alternate days including rest days" : "treating every day"}`,
       endDate: rest.endDate, tumourBedDifference: rest.tumourBedDifference,
     });
   }
