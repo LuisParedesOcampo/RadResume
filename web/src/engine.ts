@@ -12,6 +12,7 @@ import { weekday, type Day } from "./dates";
 import { fixed } from "./format";
 
 export const MAX_BID_DOSE = 2.2; // Gy per fraction, RCR Section 5.2
+const BED_TOLERANCE = 1e-9; // Gy. Smaller differences are floating-point rounding, not a loss of BED
 
 type Days = ReadonlySet<Day>;
 type Weekdays = ReadonlySet<number>;
@@ -229,7 +230,7 @@ export function calculate(inputs: CourseInputs): InterruptionResult {
 
   // Same number of fractions, higher dose per fraction. Never propose a lower dose.
   let doseAdjustment = unchanged;
-  if (unchanged.tumourBedDifference < 0) {
+  if (unchanged.tumourBedDifference < -BED_TOLERANCE) {
     const needed = physicalBed(remaining, dose, tumourAb) - unchanged.tumourBedDifference;
     doseAdjustment = option(remaining, doseForBed(needed, remaining, tumourAb));
   }
@@ -305,7 +306,7 @@ function closestAddedFractions(
   for (let fractions = remaining; fractions <= maximum; fractions++) {
     const candidate = option(fractions, dose);
     if (best === null || gap(candidate) < gap(best)) best = candidate;
-    if (candidate.tumourBedDifference >= -1e-9) return best;
+    if (candidate.tumourBedDifference >= -BED_TOLERANCE) return best;
   }
   return null;
 }

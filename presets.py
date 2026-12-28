@@ -49,8 +49,8 @@ HUNTER = Source("Hunter & Hendrikse 2020 (review)", "https://sajo.org.za/index.p
 TANDERUP = Source("Tanderup 2016, retroEMBRACE", "https://www.pubmed.gov/27350396/")
 HUANG = Source("Huang 2012", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3369115")
 NSCLC_2022 = Source("NSCLC dose-response analysis 2022", "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9563948/")
-GEH = Source("Geh 2006 (abstract)", "https://data.zhenzhi.com/details/1/871011950")
-MACIEJEWSKI = Source("Maciejewski & Majewski 1991 (abstract)", "https://data.zhenzhi.com/details/1/1002811610")
+GEH = Source("Geh 2006 (abstract)", "https://doi.org/10.1016/j.radonc.2006.01.009")
+MACIEJEWSKI = Source("Maciejewski & Majewski 1991 (abstract)", "https://pubmed.ncbi.nlm.nih.gov/1924851/")
 POS = Source("Pos 2006", "https://www.osti.gov/biblio/20793396")
 HAVILAND = Source("Haviland 2016, START",
                   "https://eprints.soton.ac.uk/399920/2/Prolongation_20of_20overall_20treatment_20time_20as_20a_20cause_20of_20treatment_20failure_20in.pdf")
@@ -63,7 +63,8 @@ VOGELIUS_2020 = Source("Vogelius & Bentzen, 14-trial meta-analysis", "https://pm
 SUWINSKI_1998 = Source("Suwinski 1998", "https://pubmed.ncbi.nlm.nih.gov/9869214")
 SUWINSKI_2007 = Source("Suwinski 2007", "https://www.osti.gov/biblio/21039583")
 TAI = Source("Tai 2008", "https://www.osti.gov/biblio/21039806")
-NING = Source("Ning 1997 (abstract)", "https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/50182235")
+NING = Source("Ning 1997 (abstract)",
+              "https://acsjournals.onlinelibrary.wiley.com/doi/full/10.1002/%28SICI%291097-0142%2819971215%2980:12+%3C2519::AID-CNCR26%3E3.0.CO;2-E")
 
 PRESETS = {
     "Head & Neck (SCC)": Preset(
