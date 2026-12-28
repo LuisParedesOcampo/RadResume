@@ -27,6 +27,8 @@ header {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
   max-width: 1320px; margin: auto; padding: 16px var(--gutter);
 }
+.sister { padding: 4px 12px; border-radius: 6px; background: var(--wash); font-size: 15px; }
+.sister a { font-weight: 550; }
 header nav { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
 button, .button {
@@ -149,6 +151,3 @@ tbody th, th:first-child { text-align: left; }
 button.primary { background: var(--ink); color: #fff; }
 button.primary:hover { background: #3a3f4b; }
 pre { margin: 8px 0 0; padding: 14px 16px; border-radius: 6px; background: var(--wash); font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
-
-.sister { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; max-width: calc(1320px - 2 * var(--gutter)); margin: 0 auto 40px; padding: 20px; border: 1px solid var(--line); border-radius: 10px; }
-@media (max-width: 1320px) { .sister { margin-inline: var(--gutter); } }
