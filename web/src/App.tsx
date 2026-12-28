@@ -284,11 +284,14 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
   );
 }
 
-function MethodCard({ letter, name, method, color, children }: {
-  letter: string; name: string; method: Method; color: string; children?: preact.ComponentChildren;
+/** One colour per option, the same in its card and in the tables. They identify the option, they do not rate it. */
+const OPTION_COLORS = { W: "#14743a", B: "#0069a5", D: "#693cc3", A: "#b35300" };
+
+function MethodCard({ letter, name, method, children }: {
+  letter: keyof typeof OPTION_COLORS; name: string; method: Method; children?: preact.ComponentChildren;
 }) {
   return (
-    <article style={{ "--course": color }}>
+    <article style={{ "--course": OPTION_COLORS[letter] }}>
       <h3><span class="badge">{letter}</span> {name}</h3>
       {method.title && <p>{method.title}</p>}
       {children}
@@ -315,7 +318,7 @@ function EndDates({ inputs, result }: { inputs: CourseInputs; result: Interrupti
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.name}>
+              <tr key={row.name} style={row.letter ? { "--course": OPTION_COLORS[row.letter] } : undefined}>
                 <th scope="row">{row.letter && <span class="badge">{row.letter}</span>} {row.name}</th>
                 <td>{row.schedule}</td><td class="date"><b>{formatDay(row.endDate)}</b></td>
                 <td>{row.delay}</td><td>{row.bed}</td>
@@ -356,13 +359,13 @@ function Compensation({ inputs, result, intent }: { inputs: CourseInputs; result
       <EndDates inputs={inputs} result={result} />
       <section aria-label="Compensation options">
         <h2>Compensation options, in RCR order of preference</h2>
-        <article style={{ "--course": "#14743a" }}>
+        <article style={{ "--course": OPTION_COLORS.W }}>
           <h3>{LINAC_TRANSFER.title}</h3>
           <p><Rich text={LINAC_TRANSFER.text} /></p>
         </article>
-        <MethodCard letter="B" name="BID scheduling" color="#0069a5" method={bidMethod(inputs, result)} />
-        <MethodCard letter="D" name="Exact dose adjustment" color="#693cc3" method={doseMethod(inputs, result)} />
-        <MethodCard letter="A" name="Add fractions" color="#b35300" method={added}>
+        <MethodCard letter="B" name="BID scheduling" method={bidMethod(inputs, result)} />
+        <MethodCard letter="D" name="Exact dose adjustment" method={doseMethod(inputs, result)} />
+        <MethodCard letter="A" name="Add fractions" method={added}>
           {added.title && (
             <>
               <p>{LEAST_PREFERRED}</p>
@@ -380,9 +383,9 @@ function Compensation({ inputs, result, intent }: { inputs: CourseInputs; result
 
 function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: InterruptionResult; intent: Intent }) {
   const rows = [
-    { name: "No compensation", ...result.unchanged },
-    ...(intent === "radical" ? [{ name: "Dose adjustment", ...result.doseAdjustment }] : []),
-    ...(intent === "radical" && result.addedFractions ? [{ name: "Add fractions", ...result.addedFractions }] : []),
+    { letter: null, name: "No compensation", ...result.unchanged },
+    ...(intent === "radical" ? [{ letter: "D" as const, name: "Dose adjustment", ...result.doseAdjustment }] : []),
+    ...(intent === "radical" && result.addedFractions ? [{ letter: "A" as const, name: "Add fractions", ...result.addedFractions }] : []),
   ];
   const { prescribedTumourBed: tumour, prescribedNormalBed: normal } = result;
   return (
@@ -405,7 +408,7 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
             </tr>
           </thead>
           <tbody>
-            <tr>
+            <tr class="prescribed">
               <th scope="row">
                 <b>Prescribed</b>
                 <span class="hint">{inputs.totalFractions} × {fixed(dosePerFraction(inputs))} Gy</span>
@@ -416,9 +419,9 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
               <td class="group">{fixed(normal, 3)}</td><td>{fixed(eqd2(normal, inputs.normalAb))}</td><td>–</td>
             </tr>
             {rows.map((row) => (
-              <tr key={row.name}>
+              <tr key={row.name} style={row.letter ? { "--course": OPTION_COLORS[row.letter] } : undefined}>
                 <th scope="row">
-                  {row.name}
+                  {row.letter && <><span class="badge">{row.letter}</span>{" "}</>}<b>{row.name}</b>
                   <span class="hint">{row.fractions} × {fixed(row.dosePerFraction)} Gy after gap</span>
                   <span class="hint">Ends {formatDay(row.endDate)}</span>
                 </th>
