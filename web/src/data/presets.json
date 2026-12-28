@@ -1,0 +1,253 @@
+{
+  "assumed": "No published K found: assumed value",
+  "presets": {
+    "Head & Neck (SCC)": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.9,
+      "tDelay": 28,
+      "evidence": "Clinical data for this tumour",
+      "basis": "RCR Section 5.4 working values. Pooled estimate of K: 0.89 Gy/day (95% CI 0.35–1.43).",
+      "sources": [
+        {
+          "label": "RCR 2019, 4th edition",
+          "url": "https://www.rcr.ac.uk/system/files/publication/field_publication_files/bfco191_radiotherapy-treatment-interruptions_0.pdf"
+        }
+      ]
+    },
+    "Cervix (SCC)": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.9,
+      "tDelay": 19,
+      "evidence": "Clinical data for this tumour",
+      "basis": "One extra week needs about 5 Gy (EQD2) more, which is a K of about 0.86. Repopulation onset fitted at day 19 (range 11–22). Other estimates of K are lower, about 0.3–0.6.",
+      "sources": [
+        {
+          "label": "Tanderup 2016, retroEMBRACE",
+          "url": "https://www.pubmed.gov/27350396/"
+        },
+        {
+          "label": "Huang 2012",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3369115"
+        },
+        {
+          "label": "Hunter & Hendrikse 2020 (review)",
+          "url": "https://sajo.org.za/index.php/sajo/article/view/91/310"
+        }
+      ]
+    },
+    "Lung (NSCLC)": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.5,
+      "tDelay": 20,
+      "evidence": "Limited or conflicting clinical data",
+      "basis": "0.45 Gy/day (EQD2) lost beyond day 20, which is a K of about 0.54. A 2022 analysis found about 0.36 for radiotherapy alone or sequential chemotherapy, and a much higher but very uncertain loss with concurrent chemoradiotherapy (EQD2 1.47 Gy/day, 95% CI 0.36–2.57).",
+      "sources": [
+        {
+          "label": "Hunter & Hendrikse 2020 (review)",
+          "url": "https://sajo.org.za/index.php/sajo/article/view/91/310"
+        },
+        {
+          "label": "NSCLC dose-response analysis 2022",
+          "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9563948/"
+        }
+      ]
+    },
+    "Lung (SCLC, once-daily)": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.9,
+      "tDelay": 28,
+      "evidence": "No published K found: assumed value",
+      "basis": "RCR lists it as Category 1 but gives no K. Head & Neck values are used by analogy.",
+      "sources": [
+        {
+          "label": "RCR 2019, 4th edition",
+          "url": "https://www.rcr.ac.uk/system/files/publication/field_publication_files/bfco191_radiotherapy-treatment-interruptions_0.pdf"
+        }
+      ]
+    },
+    "Oesophagus (SCC / Adenocarcinoma)": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.7,
+      "tDelay": 28,
+      "evidence": "Limited or conflicting clinical data",
+      "basis": "0.59 Gy/day lost (95% CI 0.18–0.99), taken as EQD2, which is a K of about 0.71. The same study estimated α/β = 4.9 Gy (95% CI 1.5–17). T_delay is assumed from Head & Neck.",
+      "sources": [
+        {
+          "label": "Geh 2006 (abstract)",
+          "url": "https://data.zhenzhi.com/details/1/871011950"
+        },
+        {
+          "label": "RCR 2019, 4th edition",
+          "url": "https://www.rcr.ac.uk/system/files/publication/field_publication_files/bfco191_radiotherapy-treatment-interruptions_0.pdf"
+        }
+      ]
+    },
+    "Anus / Skin / Vulva / Vagina (SCC)": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.9,
+      "tDelay": 28,
+      "evidence": "No published K found: assumed value",
+      "basis": "RCR lists these as Category 1 but gives no K. Head & Neck SCC values are used by analogy.",
+      "sources": [
+        {
+          "label": "RCR 2019, 4th edition",
+          "url": "https://www.rcr.ac.uk/system/files/publication/field_publication_files/bfco191_radiotherapy-treatment-interruptions_0.pdf"
+        }
+      ]
+    },
+    "Bladder": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.4,
+      "tDelay": 35,
+      "evidence": "Clinical data for this tumour",
+      "basis": "0.36 Gy/day lost, taken as EQD2, which is a K of about 0.43, starting 5–6 weeks into treatment. Suggested α/β: 10–15 Gy. Category 1 follows the RCR 2023 consensus; the 2019 guideline had it in Category 2.",
+      "sources": [
+        {
+          "label": "Maciejewski & Majewski 1991 (abstract)",
+          "url": "https://data.zhenzhi.com/details/1/1002811610"
+        },
+        {
+          "label": "Pos 2006",
+          "url": "https://www.osti.gov/biblio/20793396"
+        },
+        {
+          "label": "RCR bladder consensus 2023, statement 3.7",
+          "url": "https://www.rcr.ac.uk/media/00nfoiko/rcr-publications_bladder-cancer-rcr-consensus-statements_may-2023.pdf"
+        }
+      ]
+    },
+    "Breast": {
+      "category": 2,
+      "tumourAb": 3.5,
+      "kFactor": 0.6,
+      "tDelay": 21,
+      "evidence": "Limited or conflicting clinical data",
+      "basis": "START trials: 0.60 Gy/day (95% CI 0.10–1.18) and α/β = 3.5 Gy. The START figure is an EQD2 loss, which would be a K of about 0.94. The preset keeps 0.6 with T_delay = 21, as published for gap calculations by Dale et al.",
+      "sources": [
+        {
+          "label": "Haviland 2016, START",
+          "url": "https://eprints.soton.ac.uk/399920/2/Prolongation_20of_20overall_20treatment_20time_20as_20a_20cause_20of_20treatment_20failure_20in.pdf"
+        },
+        {
+          "label": "Dale, Plataniotis & Jones",
+          "url": "https://spiral.imperial.ac.uk/bitstream/10044/1/109291/6/EQD2%20paper%20accepted%20version.pdf"
+        }
+      ]
+    },
+    "Prostate": {
+      "category": 2,
+      "tumourAb": 1.6,
+      "kFactor": 0.5,
+      "tDelay": 31,
+      "evidence": "Limited or conflicting clinical data",
+      "basis": "0.24 Gy/day (EQD2), which is a K of about 0.54; a pooled estimate of 0.31 gives about 0.70. The effect was only seen at 70 Gy or more. α/β = 1.6 Gy (95% CI 1.3–2.0). Reported onset ranges from 31 days to 5–6 weeks.",
+      "sources": [
+        {
+          "label": "Thames 2010 (abstract)",
+          "url": "https://read.qxmd.com/read/20400191/the-role-of-overall-treatment-time-in-the-outcome-of-radiotherapy-of-prostate-cancer-an-analysis-of-biochemical-failure-in-4839-men-treated-between-1987-and-1995"
+        },
+        {
+          "label": "Vogelius & Bentzen 2013",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3556929"
+        },
+        {
+          "label": "Vogelius & Bentzen, 14-trial meta-analysis",
+          "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9427116"
+        },
+        {
+          "label": "Hunter & Hendrikse 2020 (review)",
+          "url": "https://sajo.org.za/index.php/sajo/article/view/91/310"
+        }
+      ]
+    },
+    "Rectum": {
+      "category": 2,
+      "tumourAb": 10.0,
+      "kFactor": 0.4,
+      "tDelay": 0,
+      "evidence": "Limited or conflicting clinical data",
+      "basis": "0.15 and 0.37 Gy/day (EQD2), which is a K of about 0.2–0.4. α/β = 11.1 Gy when time is included in the fit. Growth of microscopic disease was seen from the first days, so T_delay = 0; another study suggests 4 weeks.",
+      "sources": [
+        {
+          "label": "Suwinski 2007",
+          "url": "https://www.osti.gov/biblio/21039583"
+        },
+        {
+          "label": "Suwinski 1998",
+          "url": "https://pubmed.ncbi.nlm.nih.gov/9869214"
+        },
+        {
+          "label": "Hunter & Hendrikse 2020 (review)",
+          "url": "https://sajo.org.za/index.php/sajo/article/view/91/310"
+        }
+      ]
+    },
+    "Stomach / Colon / Pancreas": {
+      "category": 2,
+      "tumourAb": 10.0,
+      "kFactor": 0.4,
+      "tDelay": 21,
+      "evidence": "No published K found: assumed value",
+      "basis": "No site-specific K or T_delay was found. These are the values used in earlier versions of RadResume.",
+      "sources": []
+    },
+    "Liver (HCC, standard fractionation)": {
+      "category": 2,
+      "tumourAb": 15.0,
+      "kFactor": 0.5,
+      "tDelay": 0,
+      "evidence": "Limited or conflicting clinical data",
+      "basis": "Calculated from one clinical model: α/β = 15 Gy, α = 0.010 per Gy and a doubling time of 128 days give a K of about 0.54. No onset time is reported.",
+      "sources": [
+        {
+          "label": "Tai 2008",
+          "url": "https://www.osti.gov/biblio/21039806"
+        }
+      ]
+    },
+    "Kidney (RCC)": {
+      "category": 2,
+      "tumourAb": 3.0,
+      "kFactor": 0.2,
+      "tDelay": 0,
+      "evidence": "No published K found: assumed value",
+      "basis": "α/β of 2.6–6.9 Gy measured in cell lines. No published K or T_delay was found.",
+      "sources": [
+        {
+          "label": "Ning 1997 (abstract)",
+          "url": "https://acnpsearch.tweb-dev.unibo.it/singlejournalindex/50182235"
+        }
+      ]
+    },
+    "Palliative Intent (Category 3)": {
+      "category": 3,
+      "tumourAb": 10.0,
+      "kFactor": 0.0,
+      "tDelay": 0,
+      "evidence": "Not applicable",
+      "basis": "Overall time is less critical in palliative treatment (RCR Section 3.3), so no repopulation is modelled.",
+      "sources": [
+        {
+          "label": "RCR 2019, 4th edition",
+          "url": "https://www.rcr.ac.uk/system/files/publication/field_publication_files/bfco191_radiotherapy-treatment-interruptions_0.pdf"
+        }
+      ]
+    },
+    "Custom Configuration": {
+      "category": 1,
+      "tumourAb": 10.0,
+      "kFactor": 0.6,
+      "tDelay": 28,
+      "evidence": "Not applicable",
+      "basis": "Generic starting values. Enter your own parameters below.",
+      "sources": []
+    }
+  }
+}
