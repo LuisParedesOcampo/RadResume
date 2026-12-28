@@ -2,7 +2,7 @@
 
 RadResume as a static web app: TypeScript, Preact and Vite. All calculations run in the browser. For educational and research use only; not a medical device.
 
-Work in progress. The Streamlit app in the repository root is the reference until this version is validated. Still missing here: audit record.
+Work in progress. The Streamlit app in the repository root is the reference until this version is validated.
 
 ## Run
 
@@ -21,7 +21,7 @@ npm run build    # production files in web/dist
 - `src/data/presets.json`: suggested parameters, evidence and sources, taken from `presets.py`. Do not edit it by hand.
 - `tests/fixtures/engine.json`: results of `engine.py` and `recovery_options.py` for the four worked examples of RCR Appendix B, calendar edge cases (weekends, holidays, new year, leap day, twice-daily courses) and 500 random cases.
 - `tests/fixtures/calendar.json`: every day drawn by `calendar_view.py`, with its colours, labels and letters, and the key of the calendar.
-- `tests/fixtures/app.json`: messages and tables displayed by the Streamlit app for 100 cases, compared word by word (without emojis).
+- `tests/fixtures/app.json`: messages, tables and audit record of the Streamlit app for 100 cases, compared word by word (without emojis).
 
 After changing the Python code, run this from the repository root and commit the result. GitHub Actions fails if the files are out of date.
 

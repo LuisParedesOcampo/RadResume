@@ -1,10 +1,11 @@
 /** Texts and tables of the web app against those displayed by the Streamlit app. */
 import { expect, it } from "vitest";
+import { buildAuditRecord } from "../src/audit";
 import { formatDay } from "../src/dates";
 import { calculate, remainingFractions, validate } from "../src/engine";
 import * as guidance from "../src/guidance";
 import { endDateRows } from "../src/recovery-options";
-import { fixture, toInputs } from "./helpers";
+import { day, fixture, toInputs } from "./helpers";
 
 const { cases } = fixture("app");
 const oneLine = (text: string) => text.replace(/\*\*/g, "").replace(/\s+/g, " ");
@@ -24,10 +25,15 @@ it.each<[string, any]>(cases.map((c: any, i: number) => [`${i}: ${c.site}, ${c.i
   let rows: string[][] = [];
 
   if (errors.length > 0) {
+    expect(c.record).toBeNull();
     messages.push(...errors.map((text) => ({ kind: "error" as const, text })));
   } else {
     const result = calculate(inputs);
     messages.push(...guidance.delaySummary(inputs, result));
+    expect(buildAuditRecord({
+      inputs, result, intent: c.intent, site: c.site, category: c.category, isStartEntered: c.startEntered,
+      today: day("2026-12-28"),
+    })).toBe(c.record);
     const alert = guidance.priorityAlert(result.ottExtension, c.category, c.intent);
     if (alert) messages.push(alert);
     if (c.intent === "palliative") {

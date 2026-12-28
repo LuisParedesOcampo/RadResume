@@ -4,7 +4,7 @@ Exports what the web app takes from the Python version of RadResume:
 - src/data/presets.json          suggested parameters and their sources, from presets.py
 - tests/fixtures/engine.json     results of the calculation engine (engine.py, recovery_options.py)
 - tests/fixtures/calendar.json  days and key drawn by calendar_view.py
-- tests/fixtures/app.json        texts and tables displayed by the Streamlit app (Interruptions.py)
+- tests/fixtures/app.json        texts, tables and audit record of the Streamlit app (Interruptions.py)
 
 The web tests compare the TypeScript results with these files.
 
@@ -265,7 +265,10 @@ def clean(text):
 def run_app(case):
     """What the Streamlit app displays for a case, after pressing calculate."""
     logging.disable(logging.WARNING)
+    import streamlit
     from streamlit.testing.v1 import AppTest
+    records = []
+    streamlit.download_button = lambda **kwargs: records.append(kwargs["data"])
     site, intent, inputs = case
 
     def field(elements, label):
@@ -286,7 +289,7 @@ def run_app(case):
     if intent != "radical" and not field(at.checkbox, "Palliative intent").disabled:
         field(at.checkbox, "Palliative intent" if intent == "palliative" else "SABR / SRS Treatment").check()
     at.session_state["start_date"] = inputs.start_date
-    at.session_state["start_date_edited"] = True
+    at.session_state["start_date_edited"] = inputs != suggested(inputs)
     at.session_state["last_fraction_date"] = inputs.last_fraction_date
     at.session_state["restart_date"] = inputs.restart_date
     at.run()  # the dates decide which holidays can be chosen
@@ -306,6 +309,8 @@ def run_app(case):
         "messages": {kind: [clean(e.value) for e in getattr(at.main, kind)][1 if kind == "info" else 0:]  # app intro
                      for kind in ("error", "warning", "info", "success")},
         "boxes": [clean(m) for m in markdown if "<h4" in m],
+        "record": re.sub(r"(Date of calculation : ).*", r"\g<1>2026-12-28", records[-1]) if records else None,
+        "startEntered": at.session_state["start_date_edited"],
         "endDates": [[clean(cell).replace("**", "") for cell in line.strip("| ").split(" | ")]
                      for line in table.splitlines() if line.startswith("| ")][2:],
     }

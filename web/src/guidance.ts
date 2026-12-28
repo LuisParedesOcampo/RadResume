@@ -16,6 +16,10 @@ export interface Message { kind: Kind; text: string }
 export interface Method { title?: string; deliver?: string; messages: Message[] }
 export type Intent = "radical" | "palliative" | "sabr";
 
+export const CATEGORIES: Record<number, string> = {
+  1: "Category 1 (Fast)", 2: "Category 2 (Standard)", 3: "Category 3 (Palliative)",
+};
+
 const message = (kind: Kind, text: string): Message => ({ kind, text });
 
 export const LINAC_TRANSFER = {
