@@ -30,6 +30,8 @@ st.markdown("""
     """, unsafe_allow_html=True)
 
 st.title("📅 RadResume: Radiotherapy Interruptions & dose compensation")
+st.info("**RadResume has a new home: [radresume.pages.dev](https://radresume.pages.dev/).** Same calculations, always "
+        "available and faster. This version will remain online for now.", icon="🌐")
 st.info("Calculates the dose compensation required when a radiotherapy course is interrupted by machine breakdown, patient illness or any unplanned event, based on RCR guidelines for the management of unscheduled treatment interruptions, Fourth edition(2019).")
 
 # =============================================================
