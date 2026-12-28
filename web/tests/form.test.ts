@@ -4,7 +4,7 @@ import { initialForm, readForm, readHoliday, type Form } from "../src/form";
 import { day } from "./helpers";
 
 // 10 fractions delivered by Friday 11 December 2026
-const form: Form = { ...initialForm(day("2026-12-11")), lastFraction: "2026-12-11" };
+const form: Form = { ...initialForm(day("2026-12-11")), lastFraction: "2026-12-11", delivered: "10" };
 const start = (changes: Partial<Form>) => toIso(readForm({ ...form, ...changes }).start.value!);
 
 describe("first fraction date", () => {
@@ -17,6 +17,24 @@ describe("first fraction date", () => {
   });
   it("is kept once entered", () => {
     expect(start({ start: "2026-11-26", delivered: "9" })).toBe("2026-11-26");
+  });
+});
+
+describe("fractions delivered", () => {
+  it("start empty, and are asked for without an error or a calculated date", () => {
+    const read = readForm(initialForm(day("2026-12-11")));
+    expect(read).toMatchObject({ inputs: null, suggestedStart: null, deliveredError: null, isOnlyDeliveredMissing: true });
+    expect(read.start).toEqual({ value: null, error: null });
+  });
+  it("do not hide other fields that need correcting", () => {
+    expect(readForm({ ...form, delivered: "", totalDose: "" }).isOnlyDeliveredMissing).toBe(false);
+  });
+  it("are marked when no fraction would remain, also after the total changes", () => {
+    for (const delivered of ["5", "10"]) {
+      expect(readForm({ ...form, totalFractions: "5", delivered }).deliveredError).toBe("Must be fewer than the 5 prescribed");
+    }
+    expect(readForm({ ...form, totalFractions: "5", delivered: "4" }).deliveredError).toBeNull();
+    expect(readForm({ ...form, delivered: "0" }).deliveredError).toBe("Must be at least 1");
   });
 });
 

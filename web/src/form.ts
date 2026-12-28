@@ -45,7 +45,9 @@ export function initialForm(now: Day = today()): Form {
   while (!isTreatmentDay(restart)) restart++;
   return {
     ...presetFields(Object.keys(PRESETS)[0]), normalAb: "3",
-    totalDose: "60", totalFractions: "30", fractionsPerDay: 1, delivered: "10",
+    totalDose: "60", totalFractions: "30", fractionsPerDay: 1,
+    // Left for the user: any default could pass for real data, or exceed a short course.
+    delivered: "",
     lastFraction: toIso(last), restart: toIso(restart), start: null,
     treatOnRestDays: false, restWeekdays: [SATURDAY, SUNDAY], holidays: [], palliative: false, sabr: false,
   };
@@ -110,7 +112,16 @@ export function readForm(form: Form) {
     restWeekdays, plannedHolidays, unplannedHolidays,
     treatOnRestDays: form.treatOnRestDays, fractionsPerDay: form.fractionsPerDay,
   };
-  return { fields, start, suggestedStart, inputs };
+
+  // Not entered yet is not a mistake, so it is asked for instead of marked as an error.
+  const isDeliveredMissing = form.delivered.trim() === "";
+  const total = fields.totalFractions.value;
+  const deliveredError = isDeliveredMissing ? null
+    : delivered.value !== null && total !== null && delivered.value >= total ? `Must be fewer than the ${total} prescribed`
+    : delivered.error;
+  const isOnlyDeliveredMissing = isDeliveredMissing && start.error === null
+    && Object.values(fields).every((field) => field === delivered || field.error === null);
+  return { fields, start, suggestedStart, inputs, isDeliveredMissing, isOnlyDeliveredMissing, deliveredError };
 }
 
 /** For example "Fri 16 Jan 2026": lets the user check the weekday of a date field. */
