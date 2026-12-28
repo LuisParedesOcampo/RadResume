@@ -396,8 +396,8 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
           <thead>
             <tr>
               <th scope="col" rowSpan={2}>Option</th><th scope="col" rowSpan={2}>T (days)</th>
-              <th scope="colgroup" colSpan={3} class="group">Tumour</th>
-              <th scope="colgroup" colSpan={3} class="group">Normal tissue</th>
+              <th scope="colgroup" colSpan={3} class="group tissue tumour">Tumour</th>
+              <th scope="colgroup" colSpan={3} class="group tissue">Normal tissue</th>
             </tr>
             <tr>
               {["tumour", "normal"].map((tissue) => (
