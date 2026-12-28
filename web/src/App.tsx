@@ -1,24 +1,22 @@
 import { useMemo, useState } from "preact/hooks";
+import { AUDIT_FILE_NAME, buildAuditRecord } from "./audit";
 import { Calendar } from "./Calendar";
 import { Check, Field, Notices, Rich } from "./components";
 import { GUIDELINE_URL, RADCOMP_URL, REPOSITORY_URL } from "./config";
-import { formatDay, toIso } from "./dates";
+import { formatDay, today, toIso } from "./dates";
 import {
   calculate, dosePerFraction, remainingFractions, validate, type CourseInputs, type InterruptionResult,
 } from "./engine";
 import { dayHint, initialForm, intentOf, isPalliative, presetFields, readForm, type Form } from "./form";
 import { fixed } from "./format";
 import {
-  addFractionsMethod, bidMethod, delaySummary, doseMethod, LEAST_PREFERRED, LINAC_TRANSFER, palliativePlan,
+  addFractionsMethod, bidMethod, CATEGORIES, delaySummary, doseMethod, LEAST_PREFERRED, LINAC_TRANSFER, palliativePlan,
   priorityAlert, restDayWarning, sabrPlan, type Intent, type Method,
 } from "./guidance";
 import { Holidays } from "./Holidays";
 import { ASSUMED, PRESETS } from "./presets";
 import { endDateRows, listOptions } from "./recovery-options";
 
-const CATEGORIES: Record<number, string> = {
-  1: "Category 1 (Fast)", 2: "Category 2 (Standard)", 3: "Category 3 (Palliative)",
-};
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 type Update = (patch: Partial<Form>) => void;
@@ -327,19 +325,21 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
         <table>
           <thead>
             <tr>
-              <th scope="col">Option</th><th scope="col">After the gap</th><th scope="col">T (days)</th>
+              <th scope="col">Option</th><th scope="col">After the gap</th><th scope="col">End date</th><th scope="col">T (days)</th>
               <th scope="col">Tumour BED (Gy)</th><th scope="col">Normal tissue BED (Gy)</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <th scope="row"><b>Prescribed</b></th><td>–</td><td>{result.plannedOverallTime}</td>
-              <td>{fixed(result.prescribedTumourBed)}</td><td>{fixed(result.prescribedNormalBed)}</td>
+              <th scope="row"><b>Prescribed</b></th><td>–</td>
+              <td class="date">{formatDay(result.plannedEndDate)}</td><td>{result.plannedOverallTime}</td>
+              <td>{fixed(result.prescribedTumourBed, 3)}</td><td>{fixed(result.prescribedNormalBed, 3)}</td>
             </tr>
             {rows.map((row) => (
               <tr key={row.name}>
                 <th scope="row">{row.name}</th><td>{row.fractions} × {fixed(row.dosePerFraction)} Gy</td>
-                <td>{row.overallTime}</td><td>{fixed(row.tumourBed)}</td><td>{fixed(row.normalBed)}</td>
+                <td class="date">{formatDay(row.endDate)}</td><td>{row.overallTime}</td>
+                <td>{fixed(row.tumourBed, 3)}</td><td>{fixed(row.normalBed, 3)}</td>
               </tr>
             ))}
           </tbody>
@@ -347,8 +347,45 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
       </div>
       <p class="hint">
         Tumour α/β = {inputs.tumourAb} Gy, K = {inputs.kFactor} Gy/day, T_delay = {inputs.tDelay} days. Normal tissue
-        α/β = {inputs.normalAb} Gy. Before the gap: {inputs.deliveredFractions} × {fixed(dosePerFraction(inputs))} Gy.
+        α/β = {inputs.normalAb} Gy.
       </p>
+      <p class="hint">
+        Before the gap: {inputs.deliveredFractions} × {fixed(dosePerFraction(inputs))} Gy, tumour
+        BED {fixed(result.deliveredTumourBed, 3)} Gy (before repopulation) and normal tissue
+        BED {fixed(result.deliveredNormalBed, 3)} Gy. Normal tissue BED remaining from the
+        prescription: {fixed(result.prescribedNormalBed - result.deliveredNormalBed, 3)} Gy.
+      </p>
+    </section>
+  );
+}
+
+function download(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function AuditRecord({ form, inputs, result, intent }: {
+  form: Form; inputs: CourseInputs; result: InterruptionResult; intent: Intent;
+}) {
+  const record = buildAuditRecord({
+    inputs, result, intent, site: form.site, category: form.category, isStartEntered: form.start !== null, today: today(),
+  });
+  return (
+    <section aria-label="Audit record">
+      <h2>Audit record</h2>
+      <p class="hint">
+        All the parameters, dates and options of this calculation, with the governance checklist of RCR Section 7. The
+        file is created in your browser. Complete the case reference before filing.
+      </p>
+      <p><button type="button" class="primary" onClick={() => download(record, AUDIT_FILE_NAME)}>Download audit record (TXT)</button></p>
+      <details>
+        <summary>See the record</summary>
+        <pre class="scroll">{record}</pre>
+      </details>
     </section>
   );
 }
@@ -391,6 +428,7 @@ export function App() {
             <section aria-label="Delay"><Notices messages={delaySummary(inputs, result)} /></section>
             <Compensation inputs={inputs} result={result} intent={intent} />
             {intent !== "sabr" && <BedTable inputs={inputs} result={result} intent={intent} />}
+            <AuditRecord form={form} inputs={inputs} result={result} intent={intent} />
           </>
         )}
       </main>
