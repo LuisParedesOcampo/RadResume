@@ -407,9 +407,11 @@ export function App() {
       <header>
         <h1>RadResume</h1>
         <p>Radiotherapy interruptions and dose compensation</p>
+        <p class="sister">
+          Re-irradiation or comparing schedules? <a href={RADCOMP_URL} target="_blank" rel="noopener">Open RadComp</a>
+        </p>
         <nav>
           <a class="button" href={GUIDELINE_URL} target="_blank" rel="noopener">RCR guideline</a>
-          <a class="button" href={RADCOMP_URL} target="_blank" rel="noopener">Visit RadComp</a>
         </nav>
       </header>
 
@@ -435,14 +437,6 @@ export function App() {
           </>
         )}
       </main>
-
-      <section class="sister" aria-label="Sister site">
-        <div>
-          <h2>Visit RadComp, our sister site</h2>
-          <p>Analyse re-irradiation cases and compare radiotherapy treatment schedules. Free, and in your browser.</p>
-        </div>
-        <a class="button" href={RADCOMP_URL} target="_blank" rel="noopener">Open RadComp</a>
-      </section>
 
       <footer>
         <p>
