@@ -1,0 +1,421 @@
+import { useMemo, useState } from "preact/hooks";
+import { Check, Field, Notices, Rich } from "./components";
+import { GUIDELINE_URL, RADCOMP_URL, REPOSITORY_URL } from "./config";
+import { formatDay, toIso } from "./dates";
+import {
+  calculate, dosePerFraction, remainingFractions, validate, type CourseInputs, type InterruptionResult,
+} from "./engine";
+import { dayHint, initialForm, intentOf, isPalliative, presetFields, readForm, type Form } from "./form";
+import { fixed } from "./format";
+import {
+  addFractionsMethod, bidMethod, delaySummary, doseMethod, LEAST_PREFERRED, LINAC_TRANSFER, palliativePlan,
+  priorityAlert, restDayWarning, sabrPlan, type Intent, type Method,
+} from "./guidance";
+import { ASSUMED, PRESETS } from "./presets";
+import { endDateRows } from "./recovery-options";
+
+const CATEGORIES: Record<number, string> = {
+  1: "Category 1 (Fast)", 2: "Category 2 (Standard)", 3: "Category 3 (Palliative)",
+};
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+type Update = (patch: Partial<Form>) => void;
+type Read = ReturnType<typeof readForm>;
+
+/** How well K is supported. Always next to the result, and highlighted when K is assumed. */
+function Evidence({ form }: { form: Form }) {
+  const preset = PRESETS[form.site];
+  const isSuggested = Number(form.kFactor.trim().replace(",", ".")) === preset.kFactor;
+  const isAssumed = isSuggested && preset.evidence === ASSUMED;
+  return (
+    <div class={`notice evidence ${isAssumed ? "warn" : ""}`}>
+      <p><b>K = {form.kFactor || "–"} Gy/day</b> · {form.site}</p>
+      <p>{isSuggested
+        ? <><b>Evidence for K:</b> {preset.evidence}</>
+        : <><b>K entered by you.</b> Suggested value: {preset.kFactor} Gy/day ({preset.evidence})</>}</p>
+    </div>
+  );
+}
+
+const TONE = { error: "above", warning: "borderline", info: "none", success: "within" };
+
+function Verdict({ form, inputs, errors, result }: {
+  form: Form; inputs: CourseInputs | null; errors: string[]; result: InterruptionResult | null;
+}) {
+  if (!inputs || !result) {
+    return (
+      <div class="verdict none">
+        <h2>No result</h2>
+        {errors.length > 0 ? errors.map((text) => <p key={text}>{text}</p>)
+          : <p>Correct the fields marked in the form to see the result.</p>}
+      </div>
+    );
+  }
+  const intent = intentOf(form);
+  const extension = result.ottExtension;
+  const alert = priorityAlert(extension, form.category, intent);
+  const tone = alert ? TONE[alert.kind] : intent === "sabr" ? "none" : "within";
+  return (
+    <div class={`verdict ${tone}`}>
+      <p>Extension of overall treatment time</p>
+      <p class="extension"><b>{extension}</b> {extension === 1 ? "day" : "days"}</p>
+      {alert && <p><Rich text={alert.text} /></p>}
+      <dl>
+        <div><dt>Missed treatment days</dt><dd>{result.missedDays}</dd></div>
+        <div><dt>Original end date</dt><dd>{formatDay(result.plannedEndDate)}</dd></div>
+        <div><dt>If no action is taken</dt><dd>{formatDay(result.unchanged.endDate)}</dd></div>
+        {intent !== "sabr" && (
+          <div><dt>Tumour BED change</dt><dd>{fixed(result.unchanged.tumourBedDifference)} Gy</dd></div>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+function Settings({ form, read, update }: { form: Form; read: Read; update: Update }) {
+  const preset = PRESETS[form.site];
+  const { fields } = read;
+  const isEdited = form.category !== preset.category || fields.tumourAb.value !== preset.tumourAb
+    || fields.kFactor.value !== preset.kFactor || fields.tDelay.value !== preset.tDelay;
+  return (
+    <section aria-label="Radiobiological settings">
+      <h2>Radiobiological settings</h2>
+      <div class="grid">
+        <div class="field double">
+          <label for="site">Treatment site / intent</label>
+          <select id="site" value={form.site} onChange={(e) => update(presetFields(e.currentTarget.value))}>
+            {Object.keys(PRESETS).map((name) => <option key={name}>{name}</option>)}
+          </select>
+          <p class="hint">Loads suggested values from the literature. You can edit all of them.</p>
+        </div>
+        <div class="field">
+          <label for="category">RCR category</label>
+          <select id="category" value={form.category} onChange={(e) => update({ category: Number(e.currentTarget.value) })}>
+            {Object.entries(CATEGORIES).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </div>
+      </div>
+      <div class="grid four">
+        <Field id="tumour-ab" label="Tumour α/β" unit="Gy" value={form.tumourAb} error={fields.tumourAb.error}
+          onChange={(tumourAb) => update({ tumourAb })} />
+        <Field id="k-factor" label="K factor" unit="Gy/day" value={form.kFactor} error={fields.kFactor.error}
+          onChange={(kFactor) => update({ kFactor })} />
+        <Field id="t-delay" label="T_delay" unit="days" value={form.tDelay} error={fields.tDelay.error}
+          onChange={(tDelay) => update({ tDelay })} />
+        <Field id="normal-ab" label="Normal tissue α/β" unit="Gy" value={form.normalAb} error={fields.normalAb.error}
+          onChange={(normalAb) => update({ normalAb })} />
+      </div>
+      {isEdited && (
+        <p class="hint">
+          <b>Edited:</b> these values differ from the suggested ones.{" "}
+          <button type="button" class="link" onClick={() => update(presetFields(form.site))}>Use suggested values</button>
+        </p>
+      )}
+      <details>
+        <summary>Where these values come from</summary>
+        <p><b>Evidence for K:</b> {preset.evidence}</p>
+        <p>{preset.basis}</p>
+        {preset.sources.length > 0 && (
+          <ul>
+            {preset.sources.map((s) => (
+              <li key={s.url}><a href={s.url} target="_blank" rel="noopener">{s.label}</a></li>
+            ))}
+          </ul>
+        )}
+        <p class="hint">
+          K is a BED loss per day. Publications often report it as dose in 2 Gy fractions (EQD2):
+          K = EQD2 loss × (1 + 2 / (α/β)).
+        </p>
+      </details>
+    </section>
+  );
+}
+
+function CourseForm({ form, read, update }: { form: Form; read: Read; update: Update }) {
+  const { fields, start, suggestedStart, inputs } = read;
+  const dose = fields.totalDose.value !== null && fields.totalFractions.value !== null
+    ? fields.totalDose.value / fields.totalFractions.value : null;
+  const toggleRestDay = (day: number, isRest: boolean) =>
+    update({ restWeekdays: isRest ? [...form.restWeekdays, day] : form.restWeekdays.filter((d) => d !== day) });
+  return (
+    <>
+      <section aria-label="Original prescription">
+        <h2>Original prescription</h2>
+        <div class="grid">
+          <Field id="total-dose" label="Total prescribed dose" unit="Gy" value={form.totalDose}
+            error={fields.totalDose.error} onChange={(totalDose) => update({ totalDose })}>
+            <p class="hint">Dose per fraction: {dose === null ? "–" : `${fixed(dose)} Gy`}</p>
+          </Field>
+          <Field id="total-fractions" label="Total number of fractions" value={form.totalFractions}
+            error={fields.totalFractions.error} onChange={(totalFractions) => update({ totalFractions })} />
+          <div class="field">
+            <label for="per-day">Prescribed fractions per day</label>
+            <select id="per-day" value={form.fractionsPerDay}
+              onChange={(e) => update({ fractionsPerDay: e.currentTarget.value === "2" ? 2 : 1 })}>
+              <option value="1">1 (once daily)</option>
+              <option value="2">2 (twice daily, BID)</option>
+            </select>
+          </div>
+        </div>
+        <div class="checks">
+          <Check id="palliative" label="Palliative intent" checked={isPalliative(form)} disabled={form.category === 3}
+            onChange={(palliative) => update({ palliative })} />
+          <Check id="sabr" label="SABR / SRS treatment" checked={form.sabr} onChange={(sabr) => update({ sabr })} />
+        </div>
+      </section>
+
+      <section aria-label="Interruption">
+        <h2>Interruption</h2>
+        <div class="grid four">
+          <Field id="delivered" label="Fractions delivered" value={form.delivered} error={fields.delivered.error}
+            onChange={(delivered) => update({ delivered })} />
+          <Field id="last-fraction" type="date" label="Last fraction delivered" value={form.lastFraction}
+            error={fields.lastFraction.error} onChange={(lastFraction) => update({ lastFraction })}>
+            <p class="hint">{dayHint(fields.lastFraction.value)}</p>
+          </Field>
+          <Field id="restart" type="date" label="Expected restart" value={form.restart}
+            error={fields.restart.error} onChange={(restart) => update({ restart })}>
+            <p class="hint">{dayHint(fields.restart.value)}</p>
+          </Field>
+          <Field id="start" type="date" label="First fraction delivered" error={start.error}
+            value={form.start ?? (suggestedStart === null ? "" : toIso(suggestedStart))}
+            onChange={(value) => update({ start: value })}>
+            <p class="hint">{dayHint(start.value)}</p>
+          </Field>
+        </div>
+        <p class="hint">
+          {form.start === null
+            ? "The first fraction date is calculated automatically. Change it only if sessions were missed before this gap."
+            : <>
+                First fraction date entered by you.
+                {suggestedStart !== null && ` Calculated date: ${formatDay(suggestedStart)}.`}{" "}
+                <button type="button" class="link" onClick={() => update({ start: null })}>Use calculated date</button>
+              </>}
+        </p>
+        <Check id="weekends" label="Treat on rest days (weekends) after the gap" checked={form.treatOnRestDays}
+          hint="Uses every day from the restart date, including weekends, until the course is complete."
+          onChange={(treatOnRestDays) => update({ treatOnRestDays })} />
+        <details>
+          <summary>Standard machine rest days</summary>
+          <div class="checks">
+            {WEEKDAYS.map((name, day) => (
+              <Check key={name} id={`rest-${day}`} label={name} checked={form.restWeekdays.includes(day)}
+                onChange={(isRest) => toggleRestDay(day, isRest)} />
+            ))}
+          </div>
+        </details>
+        <p class="notice warn">
+          <b>Preview:</b> holidays cannot be entered yet. If there are any between the first fraction and the end of
+          the course, use the current RadResume app.
+        </p>
+        {inputs && <Notices messages={restDayWarning(inputs)} />}
+      </section>
+    </>
+  );
+}
+
+function MethodCard({ letter, name, method, color, children }: {
+  letter: string; name: string; method: Method; color: string; children?: preact.ComponentChildren;
+}) {
+  return (
+    <article style={{ "--course": color }}>
+      <h3><span class="badge">{letter}</span> {name}</h3>
+      {method.title && <p>{method.title}</p>}
+      {children}
+      {method.deliver && <p class="deliver">{method.deliver}</p>}
+      <Notices messages={method.messages} />
+    </article>
+  );
+}
+
+function EndDates({ inputs, result }: { inputs: CourseInputs; result: InterruptionResult }) {
+  const rows = endDateRows(inputs, result);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-label="Possible end dates">
+      <h2>Possible end dates</h2>
+      <p>Original end date: <b>{formatDay(result.plannedEndDate)}</b></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Option</th><th scope="col">Treatment after the gap</th><th scope="col">Finishes</th>
+              <th scope="col">vs plan</th><th scope="col">Tumour BED vs plan (Gy)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{row.letter && <span class="badge">{row.letter}</span>} {row.name}</th>
+                <td>{row.schedule}</td><td class="date"><b>{formatDay(row.endDate)}</b></td>
+                <td>{row.delay}</td><td>{row.bed}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">
+        A negative BED difference means the option does not fully recover the delay. Options that cannot be used here
+        are explained below.
+      </p>
+    </section>
+  );
+}
+
+function Compensation({ inputs, result, intent }: { inputs: CourseInputs; result: InterruptionResult; intent: Intent }) {
+  if (intent === "palliative") {
+    const plan = palliativePlan(inputs);
+    return (
+      <section aria-label="Compensation options">
+        <h2>{plan.title}</h2>
+        <p class="deliver">{plan.text}</p>
+      </section>
+    );
+  }
+  if (intent === "sabr") {
+    return (
+      <section aria-label="Compensation options">
+        <h2>Compensation options</h2>
+        <Notices messages={sabrPlan(inputs)} />
+      </section>
+    );
+  }
+  const added = addFractionsMethod(inputs, result);
+  return (
+    <>
+      <EndDates inputs={inputs} result={result} />
+      <section aria-label="Compensation options">
+        <h2>Compensation options, in RCR order of preference</h2>
+        <article style={{ "--course": "#14743a" }}>
+          <h3>{LINAC_TRANSFER.title}</h3>
+          <p><Rich text={LINAC_TRANSFER.text} /></p>
+        </article>
+        <MethodCard letter="B" name="BID scheduling" color="#0069a5" method={bidMethod(inputs, result)} />
+        <MethodCard letter="D" name="Exact dose adjustment" color="#693cc3" method={doseMethod(inputs, result)} />
+        <MethodCard letter="A" name="Add fractions" color="#b35300" method={added}>
+          {added.title && (
+            <>
+              <p>{LEAST_PREFERRED}</p>
+              <p>
+                Original fractions pending: <b>{remainingFractions(inputs)}</b><br />
+                Extra fractions to add: <b>+{added.extra}</b>
+              </p>
+            </>
+          )}
+        </MethodCard>
+      </section>
+    </>
+  );
+}
+
+function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: InterruptionResult; intent: Intent }) {
+  const rows = [
+    { name: "No compensation", ...result.unchanged },
+    ...(intent === "radical" ? [{ name: "Dose adjustment", ...result.doseAdjustment }] : []),
+    ...(intent === "radical" && result.addedFractions ? [{ name: "Add fractions", ...result.addedFractions }] : []),
+  ];
+  return (
+    <section aria-label="Biologically effective dose">
+      <h2>BED of the whole course</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Option</th><th scope="col">After the gap</th><th scope="col">T (days)</th>
+              <th scope="col">Tumour BED (Gy)</th><th scope="col">Normal tissue BED (Gy)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><b>Prescribed</b></th><td>–</td><td>{result.plannedOverallTime}</td>
+              <td>{fixed(result.prescribedTumourBed)}</td><td>{fixed(result.prescribedNormalBed)}</td>
+            </tr>
+            {rows.map((row) => (
+              <tr key={row.name}>
+                <th scope="row">{row.name}</th><td>{row.fractions} × {fixed(row.dosePerFraction)} Gy</td>
+                <td>{row.overallTime}</td><td>{fixed(row.tumourBed)}</td><td>{fixed(row.normalBed)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">
+        Tumour α/β = {inputs.tumourAb} Gy, K = {inputs.kFactor} Gy/day, T_delay = {inputs.tDelay} days. Normal tissue
+        α/β = {inputs.normalAb} Gy. Before the gap: {inputs.deliveredFractions} × {fixed(dosePerFraction(inputs))} Gy.
+      </p>
+    </section>
+  );
+}
+
+export function App() {
+  const [form, setForm] = useState<Form>(() => initialForm());
+  const update: Update = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const read = useMemo(() => readForm(form), [form]);
+  const { inputs } = read;
+  const errors = useMemo(() => (inputs ? validate(inputs) : []), [inputs]);
+  const result = useMemo(() => (inputs && errors.length === 0 ? calculate(inputs) : null), [inputs, errors]);
+  const intent = intentOf(form);
+
+  return (
+    <>
+      <header>
+        <h1>RadResume</h1>
+        <p>Radiotherapy interruptions and dose compensation</p>
+        <nav><a class="button" href={GUIDELINE_URL} target="_blank" rel="noopener">RCR guideline</a></nav>
+      </header>
+
+      <main>
+        <p class="intro">
+          Calculates the dose compensation required when a radiotherapy course is interrupted by machine breakdown,
+          patient illness or any unplanned event, based on RCR guidelines for the management of unscheduled treatment
+          interruptions, Fourth edition (2019).
+        </p>
+        <Settings form={form} read={read} update={update} />
+        <CourseForm form={form} read={read} update={update} />
+        <aside>
+          <div aria-live="polite"><Verdict form={form} inputs={inputs} errors={errors} result={result} /></div>
+          {intent !== "sabr" && <Evidence form={form} />}
+        </aside>
+        {inputs && result && (
+          <>
+            <section aria-label="Delay"><Notices messages={delaySummary(inputs, result)} /></section>
+            <Compensation inputs={inputs} result={result} intent={intent} />
+            {intent !== "sabr" && <BedTable inputs={inputs} result={result} intent={intent} />}
+          </>
+        )}
+      </main>
+
+      <footer>
+        <p>
+          <b>Notice:</b> This software is intended for <b>educational and research purposes only</b>. It is not a
+          medical device and has not been cleared by any regulatory body (FDA, CE, etc.) for clinical use.
+        </p>
+        <p>
+          <b>Responsibility:</b> The user assumes all responsibility for the interpretation and clinical application of
+          the results provided by this tool.
+        </p>
+        <p>
+          <b>Verification:</b> Calculations must be independently verified by a certified Medical Physicist or Radiation
+          Oncologist before any clinical decision.
+        </p>
+        <p>
+          <b>Schedule:</b> Any change to fractionation or dose schedule must be authorised and justified by the
+          prescribing practitioner, in accordance with IR(ME)R 2017 (RCR Section 7.2).
+        </p>
+        <p>
+          <b>Liability:</b> The developers of RadResume shall not be held liable for any damages, clinical errors, or
+          consequences arising from the use or misuse of this software.
+        </p>
+        <p><i>By using this application, you acknowledge and agree to these terms.</i></p>
+        <p>
+          All calculations run in your browser. The cases you enter are not sent or stored anywhere. Developed by{" "}
+          <a href="https://www.linkedin.com/in/lfparedes1/" target="_blank" rel="noopener">Luis Fernando Paredes</a>,
+          clinical medical physicist. <a href={REPOSITORY_URL} target="_blank" rel="noopener">Source code</a>
+        </p>
+        <p>
+          Also by the same author: <a href={RADCOMP_URL} target="_blank" rel="noopener">RadComp</a>, a BED and EQD2 calculator.
+        </p>
+      </footer>
+    </>
+  );
+}

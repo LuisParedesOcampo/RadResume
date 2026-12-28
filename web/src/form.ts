@@ -1,0 +1,100 @@
+/** What the user types, and how it becomes the inputs of the engine. */
+import { formatDay, parseDay, SATURDAY, SUNDAY, today, toIso, weekday, type Day } from "./dates";
+import { suggestStartDate, type CourseInputs } from "./engine";
+import { parseNumber } from "./format";
+import type { Intent } from "./guidance";
+import { PRESETS } from "./presets";
+
+export interface Form {
+  site: string;
+  category: number;
+  tumourAb: string;
+  kFactor: string;
+  tDelay: string;
+  normalAb: string;
+  totalDose: string;
+  totalFractions: string;
+  fractionsPerDay: 1 | 2;
+  delivered: string;
+  lastFraction: string;
+  restart: string;
+  /** Null while the first fraction date is the calculated one. */
+  start: string | null;
+  treatOnRestDays: boolean;
+  restWeekdays: number[];
+  palliative: boolean;
+  sabr: boolean;
+}
+
+/** The suggested parameters of a site, as shown in the form. */
+export function presetFields(site: string) {
+  const preset = PRESETS[site];
+  return {
+    site, category: preset.category, tumourAb: String(preset.tumourAb),
+    kFactor: String(preset.kFactor), tDelay: String(preset.tDelay),
+  };
+}
+
+export function initialForm(now: Day = today()): Form {
+  const isTreatmentDay = (day: Day) => weekday(day) !== SATURDAY && weekday(day) !== SUNDAY;
+  let last = now;
+  while (!isTreatmentDay(last)) last--;
+  let restart = last + 1;
+  while (!isTreatmentDay(restart)) restart++;
+  return {
+    ...presetFields(Object.keys(PRESETS)[0]), normalAb: "3",
+    totalDose: "60", totalFractions: "30", fractionsPerDay: 1, delivered: "10",
+    lastFraction: toIso(last), restart: toIso(restart), start: null,
+    treatOnRestDays: false, restWeekdays: [SATURDAY, SUNDAY], palliative: false, sabr: false,
+  };
+}
+
+/** Category 3 is always palliative. */
+export const isPalliative = (form: Form) => form.category === 3 || form.palliative;
+export const intentOf = (form: Form): Intent => (isPalliative(form) ? "palliative" : form.sabr ? "sabr" : "radical");
+
+const MIN_DAY = parseDay("2000-01-01")!;
+const MAX_DAY = parseDay("2100-12-31")!;
+const MAX_FRACTIONS = 200;
+
+function readDate(text: string): { value: Day; error: null } | { value: null; error: string } {
+  const day = parseDay(text);
+  if (day === null) return { value: null, error: "Enter a date" };
+  if (day < MIN_DAY || day > MAX_DAY) return { value: null, error: "Check the year" };
+  return { value: day, error: null };
+}
+
+/** Every field with its value or its error, and the engine inputs once all of them are valid. */
+export function readForm(form: Form) {
+  const fractions = { min: 1, max: MAX_FRACTIONS, integer: true };
+  const fields = {
+    tumourAb: parseNumber(form.tumourAb, { min: 1 }),
+    kFactor: parseNumber(form.kFactor, { min: 0 }),
+    tDelay: parseNumber(form.tDelay, { min: 0, integer: true }),
+    normalAb: parseNumber(form.normalAb, { min: 1 }),
+    totalDose: parseNumber(form.totalDose, { min: 0.1 }),
+    totalFractions: parseNumber(form.totalFractions, fractions),
+    delivered: parseNumber(form.delivered, fractions),
+    lastFraction: readDate(form.lastFraction),
+    restart: readDate(form.restart),
+  };
+  const restWeekdays = new Set(form.restWeekdays);
+  const { lastFraction, delivered } = fields;
+  const suggestedStart = lastFraction.value === null || delivered.value === null ? null
+    : suggestStartDate(lastFraction.value, delivered.value, form.fractionsPerDay, restWeekdays, new Set());
+  const start = form.start === null ? { value: suggestedStart, error: null } : readDate(form.start);
+
+  const f = fields;
+  const isValid = start.error === null && Object.values(fields).every((field) => field.error === null);
+  const inputs: CourseInputs | null = !isValid ? null : {
+    totalDose: f.totalDose.value!, totalFractions: f.totalFractions.value!, deliveredFractions: f.delivered.value!,
+    startDate: start.value, lastFractionDate: f.lastFraction.value!, restartDate: f.restart.value!,
+    tumourAb: f.tumourAb.value!, kFactor: f.kFactor.value!, tDelay: f.tDelay.value!, normalAb: f.normalAb.value!,
+    restWeekdays, plannedHolidays: new Set(), unplannedHolidays: new Set(),
+    treatOnRestDays: form.treatOnRestDays, fractionsPerDay: form.fractionsPerDay,
+  };
+  return { fields, start, suggestedStart, inputs };
+}
+
+/** For example "Fri 16 Jan 2026": lets the user check the weekday of a date field. */
+export const dayHint = (day: Day | null) => (day === null ? null : formatDay(day));
