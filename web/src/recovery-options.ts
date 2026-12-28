@@ -61,6 +61,14 @@ export function signedBed(difference: number): string {
   return `${difference > 0 ? "+" : ""}${fixed(difference)}`;
 }
 
+/** Change against the prescribed value, for example "-3.7%". It is the same in BED and in EQD2. */
+export function signedPercent(value: number, prescribed: number): string {
+  if (prescribed <= 0) return "–"; // more repopulation than dose: a percentage would mean nothing
+  const percent = (value / prescribed - 1) * 100;
+  if (Math.abs(percent) < 0.05) return "0.0%";
+  return `${percent > 0 ? "+" : ""}${fixed(percent, 1)}%`;
+}
+
 /** Rows of the end date table: the course without compensation, then each option. Empty without options. */
 export function endDateRows(inputs: CourseInputs, result: InterruptionResult) {
   const options = listOptions(inputs, result);

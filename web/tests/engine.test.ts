@@ -1,8 +1,8 @@
 /** The TypeScript engine against results exported from engine.py and recovery_options.py. */
 import { describe, expect, it } from "vitest";
 import { formatDay, parseDay, today, toIso, weekday } from "../src/dates";
-import { calculate, deliveryMismatch, suggestStartDate, validate } from "../src/engine";
-import { describeDelay, listOptions, signedBed } from "../src/recovery-options";
+import { calculate, deliveryMismatch, eqd2, suggestStartDate, validate } from "../src/engine";
+import { describeDelay, listOptions, signedBed, signedPercent } from "../src/recovery-options";
 import { day, fixture, toInputs } from "./helpers";
 
 const { cases } = fixture("engine");
@@ -60,6 +60,24 @@ it("proposes no dose change without a loss of BED", () => {
     const result = calculate(toInputs(c.inputs));
     expect(result.doseAdjustment, c.name).toBe(result.unchanged);
   }
+});
+
+describe("EQD2 and change from the prescription", () => {
+  it("leaves a course of 2 Gy fractions at its physical dose", () => {
+    for (const ab of [1.6, 3, 10]) expect(eqd2(70 * (1 + 2 / ab), ab)).toBeCloseTo(70, 9);
+  });
+  it("RCR example 3 without compensation: 61.5 of 67.8 Gy BED", () => {
+    const { unchanged, prescribedTumourBed, prescribedNormalBed } = caseNamed("RCR example 3: seventh week lost, Monday restart");
+    expect(eqd2(prescribedTumourBed, 10)).toBeCloseTo(56.5, 6);
+    expect(eqd2(unchanged.tumourBed, 10)).toBeCloseTo(51.25, 6);
+    expect(signedPercent(unchanged.tumourBed, prescribedTumourBed)).toBe("-9.3%");
+    expect(signedPercent(unchanged.normalBed, prescribedNormalBed)).toBe("0.0%");
+  });
+  it("shows the sign, and no percentage of a value that is not positive", () => {
+    expect(signedPercent(103, 100)).toBe("+3.0%");
+    expect(signedPercent(99.96, 100)).toBe("0.0%");
+    expect(signedPercent(5, 0)).toBe("–");
+  });
 });
 
 describe("values printed in RCR Appendix B", () => {

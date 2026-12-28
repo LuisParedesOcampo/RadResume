@@ -103,6 +103,9 @@ export const repopulationLoss = (overallTime: number, kFactor: number, tDelay: n
 export const doseForBed = (bed: number, fractions: number, alphaBeta: number) =>
   (alphaBeta / 2) * (Math.sqrt(1 + (4 * bed) / (fractions * alphaBeta)) - 1);
 
+/** The same effect as a dose in 2 Gy fractions, for a BED with or without repopulation. */
+export const eqd2 = (bed: number, alphaBeta: number) => bed / (1 + 2 / alphaBeta);
+
 /** The first `count` treatment days on or after `first`, at least `interval` days apart. */
 export function treatmentDates(
   first: Day, count: number, restWeekdays: Weekdays, closures: Days, interval = 1,
