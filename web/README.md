@@ -1,8 +1,10 @@
 # RadResume web app
 
+<https://radresume.pages.dev/>
+
 RadResume as a static web app: TypeScript, Preact and Vite. All calculations run in the browser. For educational and research use only; not a medical device.
 
-Work in progress. The Streamlit app in the repository root is the reference until this version is validated.
+The Streamlit app in the repository root is the reference until this version is validated.
 
 ## Run
 
@@ -28,6 +30,17 @@ After changing the Python code, run this from the repository root and commit the
 ```bash
 python web/scripts/export_reference.py
 ```
+
+## Deploy on Cloudflare Pages
+
+The site is published at <https://radresume.pages.dev/> by the Cloudflare Pages project `radresume`, connected to this repository. Every push to `main` publishes it. Build settings of the project:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `web` |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
 
 ## Security
 

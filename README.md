@@ -7,12 +7,16 @@
 
 
 
-**RadResume** is a clinical-grade Streamlit application designed for Medical Physicists and Radiation Oncologists. It calculates biological compensation for radiotherapy interruptions based strictly on the **Royal College of Radiologists (RCR) "The timely delivery of radical radiotherapy: guidelines for the management of unscheduled treatment interruptions Fourth edition" (2019)**.
+**RadResume** is a calculator designed for Medical Physicists and Radiation Oncologists. It calculates biological compensation for radiotherapy interruptions based strictly on the **Royal College of Radiologists (RCR) "The timely delivery of radical radiotherapy: guidelines for the management of unscheduled treatment interruptions Fourth edition" (2019)**.
 [https://www.rcr.ac.uk/our-services/all-our-publications/clinical-oncology-publications/timely-delivery-of-radical-radiotherapy-guidelines-for-the-management-of-unscheduled-treatment-interruptions-fourth-edition/]
 
 Unscheduled interruptions in radical radiotherapy allow tumour cells to repopulate, increasing the risk of local recurrence. RadResume helps clinical teams calculate the compensation needed — additional fractions, adjusted dose, or accelerated scheduling — to recover the prescribed biological dose when treatment is delayed. Based on the RCR 4th Edition guidelines (2019)."
 
-🚀 **Live App Access [https://radresume.streamlit.app/]**
+🚀 **Open RadResume: <https://radresume.pages.dev/>**
+
+It is free, needs no account and runs entirely in your browser: the cases you enter are not sent or stored anywhere. The source is in [`web/`](web/).
+
+The original Streamlit version is still available at <https://radresume.streamlit.app/>. Both give the same results, which is checked automatically on every change.
 
 ## 🌟 Key Features
 
@@ -31,7 +35,9 @@ Unscheduled interruptions in radical radiotherapy allow tumour cells to repopula
 
 ## 🚀 Installation & Setup
 
-To run RadResume locally, you need Python installed on your system. Follow these steps:
+To run the web version locally, see [`web/README.md`](web/README.md).
+
+To run the Streamlit version locally, you need Python installed on your system. Follow these steps:
 
 1. **Clone the repository:**
    ```bash
@@ -80,8 +86,10 @@ pip install -r requirements.txt pytest
 python -m pytest
 ```
 
+The web version is tested against results exported from the Python code. See [`web/README.md`](web/README.md).
+
 ## 💻 How to Use
-1. **Select Protocol:** Open the left sidebar and select the "Treatment Site / Intent". The app will load suggested parameters from the literature and show where they come from. You can change any of them in the "Modify selected Radiobiology Parameters" expander if clinically justified.
+1. **Select Protocol:** Select the "Treatment site / intent". The app will load suggested parameters from the literature and show where they come from. You can change any of them if clinically justified.
 
 2. **Input Original Prescription:** Enter the total prescribed dose, the total number of fractions and the fractions per day (one, or two for BID courses).
 
@@ -89,9 +97,9 @@ python -m pytest
 
 4. **Define the Gap:** Enter the date of the last delivered fraction and the expected restart date. The app calculates the date of the first fraction from the fractions delivered, the fractions per day, rest days and holidays. Change it only if sessions were missed earlier in the course. Configure your department's standard rest days (e.g., weekends) and mark which holidays the original plan did or did not include.
 
-5. **Calculate:** Click the "CALCULATE NEW PRESCRIPTION" button to view the precise OTT extension, BED metrics, and the hierarchical compensation tabs.
+5. **Review the Results:** View the precise OTT extension, BED metrics and the compensation options in the RCR order of preference. The web version updates them as you type. In the Streamlit version, click "CALCULATE NEW PRESCRIPTION".
 
-6. **Audit & Export:** Review the internal QA panel if needed, and download the Audit Record for your clinical governance files.
+6. **Audit & Export:** Review the BED of each option if needed, and download the Audit Record for your clinical governance files.
 
 
 ## ⚠️ Legal Disclaimer & Terms of Use
