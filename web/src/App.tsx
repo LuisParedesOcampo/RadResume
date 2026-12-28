@@ -1,4 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
+import { Calendar } from "./Calendar";
 import { Check, Field, Notices, Rich } from "./components";
 import { GUIDELINE_URL, RADCOMP_URL, REPOSITORY_URL } from "./config";
 import { formatDay, toIso } from "./dates";
@@ -11,8 +12,9 @@ import {
   addFractionsMethod, bidMethod, delaySummary, doseMethod, LEAST_PREFERRED, LINAC_TRANSFER, palliativePlan,
   priorityAlert, restDayWarning, sabrPlan, type Intent, type Method,
 } from "./guidance";
+import { Holidays } from "./Holidays";
 import { ASSUMED, PRESETS } from "./presets";
-import { endDateRows } from "./recovery-options";
+import { endDateRows, listOptions } from "./recovery-options";
 
 const CATEGORIES: Record<number, string> = {
   1: "Category 1 (Fast)", 2: "Category 2 (Standard)", 3: "Category 3 (Palliative)",
@@ -204,10 +206,14 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
             ))}
           </div>
         </details>
-        <p class="notice warn">
-          <b>Preview:</b> holidays cannot be entered yet. If there are any between the first fraction and the end of
-          the course, use the current RadResume app.
-        </p>
+        <div class="grid">
+          <Holidays id="unplanned-holiday" planned={false} form={form} update={update}
+            title="Holidays NOT included in the original plan"
+            hint="Closed days that interrupt the prescribed schedule. They count as missed days (RCR Section 4.1.2)." />
+          <Holidays id="planned-holiday" planned form={form} update={update}
+            title="Holidays already included in the original plan"
+            hint="Closed days the prescribed schedule already allowed for. They are not a delay." />
+        </div>
         {inputs && <Notices messages={restDayWarning(inputs)} />}
       </section>
     </>
@@ -255,7 +261,7 @@ function EndDates({ inputs, result }: { inputs: CourseInputs; result: Interrupti
         </table>
       </div>
       <p class="hint">
-        A negative BED difference means the option does not fully recover the delay. Options that cannot be used here
+        The letters mark each end date on the calendar. A negative BED difference means the option does not fully recover the delay. Options that cannot be used here
         are explained below.
       </p>
     </section>
@@ -355,6 +361,9 @@ export function App() {
   const errors = useMemo(() => (inputs ? validate(inputs) : []), [inputs]);
   const result = useMemo(() => (inputs && errors.length === 0 ? calculate(inputs) : null), [inputs, errors]);
   const intent = intentOf(form);
+  // Palliative and SABR courses have no calculated recovery options.
+  const options = useMemo(() => (inputs && result && intent === "radical" ? listOptions(inputs, result) : []),
+    [inputs, result, intent]);
 
   return (
     <>
@@ -376,6 +385,7 @@ export function App() {
           <div aria-live="polite"><Verdict form={form} inputs={inputs} errors={errors} result={result} /></div>
           {intent !== "sabr" && <Evidence form={form} />}
         </aside>
+        {inputs && <Calendar inputs={inputs} result={result} options={options} />}
         {inputs && result && (
           <>
             <section aria-label="Delay"><Notices messages={delaySummary(inputs, result)} /></section>
