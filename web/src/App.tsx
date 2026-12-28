@@ -407,7 +407,10 @@ export function App() {
       <header>
         <h1>RadResume</h1>
         <p>Radiotherapy interruptions and dose compensation</p>
-        <nav><a class="button" href={GUIDELINE_URL} target="_blank" rel="noopener">RCR guideline</a></nav>
+        <nav>
+          <a class="button" href={GUIDELINE_URL} target="_blank" rel="noopener">RCR guideline</a>
+          <a class="button" href={RADCOMP_URL} target="_blank" rel="noopener">Visit RadComp</a>
+        </nav>
       </header>
 
       <main>
@@ -432,6 +435,14 @@ export function App() {
           </>
         )}
       </main>
+
+      <section class="sister" aria-label="Sister site">
+        <div>
+          <h2>Visit RadComp, our sister site</h2>
+          <p>Analyse re-irradiation cases and compare radiotherapy treatment schedules. Free, and in your browser.</p>
+        </div>
+        <a class="button" href={RADCOMP_URL} target="_blank" rel="noopener">Open RadComp</a>
+      </section>
 
       <footer>
         <p>
@@ -459,9 +470,6 @@ export function App() {
           All calculations run in your browser. The cases you enter are not sent or stored anywhere. Developed by{" "}
           <a href="https://www.linkedin.com/in/lfparedes1/" target="_blank" rel="noopener">Luis Fernando Paredes</a>,
           clinical medical physicist. <a href={REPOSITORY_URL} target="_blank" rel="noopener">Source code</a>
-        </p>
-        <p>
-          Also by the same author: <a href={RADCOMP_URL} target="_blank" rel="noopener">RadComp</a>, a BED and EQD2 calculator.
         </p>
       </footer>
     </>
