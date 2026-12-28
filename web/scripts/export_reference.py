@@ -306,7 +306,7 @@ def run_app(case):
         "category": field(at.number_input, "RCR Category").value,
         "intent": "palliative" if field(at.checkbox, "Palliative intent").value else intent,
         "inputs": plain(asdict(inputs)),
-        "messages": {kind: [clean(e.value) for e in getattr(at.main, kind)][1 if kind == "info" else 0:]  # app intro
+        "messages": {kind: [clean(e.value) for e in getattr(at.main, kind)][2 if kind == "info" else 0:]  # web notice and app intro
                      for kind in ("error", "warning", "info", "success")},
         "boxes": [clean(m) for m in markdown if "<h4" in m],
         "record": re.sub(r"(Date of calculation : ).*", r"\g<1>2026-12-28", records[-1]) if records else None,

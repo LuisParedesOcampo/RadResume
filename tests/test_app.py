@@ -38,6 +38,10 @@ def page_text(app):
                      for e in getattr(app, kind))
 
 
+def test_the_web_version_is_linked(app):
+    assert "https://radresume.pages.dev/" in app.info[0].value
+
+
 def test_example_4_on_screen(app):
     text = page_text(calculate(enter_example_4(app)))
     assert "Deliver: 10 fx of 2.85 Gy" in text
