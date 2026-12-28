@@ -39,9 +39,18 @@ function Evidence({ form }: { form: Form }) {
 
 const TONE = { error: "above", warning: "borderline", info: "none", success: "within" };
 
-function Verdict({ form, inputs, errors, result }: {
-  form: Form; inputs: CourseInputs | null; errors: string[]; result: InterruptionResult | null;
+function Verdict({ form, read, errors, result }: {
+  form: Form; read: Read; errors: string[]; result: InterruptionResult | null;
 }) {
+  const { inputs } = read;
+  if (read.isOnlyDeliveredMissing) {
+    return (
+      <div class="verdict none">
+        <h2>No result yet</h2>
+        <p>Enter the number of fractions delivered before the gap to see the result.</p>
+      </div>
+    );
+  }
   if (!inputs || !result) {
     return (
       <div class="verdict none">
@@ -132,7 +141,7 @@ function Settings({ form, read, update }: { form: Form; read: Read; update: Upda
 }
 
 function CourseForm({ form, read, update }: { form: Form; read: Read; update: Update }) {
-  const { fields, start, suggestedStart, inputs } = read;
+  const { fields, start, suggestedStart, inputs, isDeliveredMissing, deliveredError } = read;
   const dose = fields.totalDose.value !== null && fields.totalFractions.value !== null
     ? fields.totalDose.value / fields.totalFractions.value : null;
   const toggleRestDay = (day: number, isRest: boolean) =>
@@ -167,8 +176,10 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
       <section aria-label="Interruption">
         <h2>Interruption</h2>
         <div class="grid four">
-          <Field id="delivered" label="Fractions delivered" value={form.delivered} error={fields.delivered.error}
-            onChange={(delivered) => update({ delivered })} />
+          <Field id="delivered" label="Fractions delivered" value={form.delivered} error={deliveredError}
+            onChange={(delivered) => update({ delivered })}>
+            {isDeliveredMissing && <p class="hint">Enter the fractions given before the gap.</p>}
+          </Field>
           <Field id="last-fraction" type="date" label="Last fraction delivered" value={form.lastFraction}
             error={fields.lastFraction.error} onChange={(lastFraction) => update({ lastFraction })}>
             <p class="hint">{dayHint(fields.lastFraction.value)}</p>
@@ -185,7 +196,9 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
         </div>
         <p class="hint">
           {form.start === null
-            ? "The first fraction date is calculated automatically. Change it only if sessions were missed before this gap."
+            ? isDeliveredMissing
+              ? "The first fraction date is calculated automatically once you enter the fractions delivered."
+              : "The first fraction date is calculated automatically. Change it only if sessions were missed before this gap."
             : <>
                 First fraction date entered by you.
                 {suggestedStart !== null && ` Calculated date: ${formatDay(suggestedStart)}.`}{" "}
@@ -424,7 +437,7 @@ export function App() {
         <Settings form={form} read={read} update={update} />
         <CourseForm form={form} read={read} update={update} />
         <aside>
-          <div aria-live="polite"><Verdict form={form} inputs={inputs} errors={errors} result={result} /></div>
+          <div aria-live="polite"><Verdict form={form} read={read} errors={errors} result={result} /></div>
           {intent !== "sabr" && <Evidence form={form} />}
         </aside>
         {inputs && <Calendar inputs={inputs} result={result} options={options} />}
