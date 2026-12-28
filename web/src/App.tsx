@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { AUDIT_FILE_NAME, buildAuditRecord } from "./audit";
 import { Calendar } from "./Calendar";
@@ -5,7 +6,7 @@ import { Check, Field, Notices, Rich } from "./components";
 import { GUIDELINE_URL, RADCOMP_URL, REPOSITORY_URL } from "./config";
 import { formatDay, today, toIso } from "./dates";
 import {
-  calculate, dosePerFraction, remainingFractions, validate, type CourseInputs, type InterruptionResult,
+  calculate, dosePerFraction, eqd2, remainingFractions, validate, type CourseInputs, type InterruptionResult,
 } from "./engine";
 import { dayHint, initialForm, intentOf, isPalliative, presetFields, readForm, type Form } from "./form";
 import { fixed } from "./format";
@@ -15,7 +16,7 @@ import {
 } from "./guidance";
 import { Holidays } from "./Holidays";
 import { ASSUMED, PRESETS } from "./presets";
-import { endDateRows, listOptions } from "./recovery-options";
+import { endDateRows, listOptions, signedPercent } from "./recovery-options";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -283,11 +284,14 @@ function CourseForm({ form, read, update }: { form: Form; read: Read; update: Up
   );
 }
 
-function MethodCard({ letter, name, method, color, children }: {
-  letter: string; name: string; method: Method; color: string; children?: preact.ComponentChildren;
+/** One colour per option, the same in its card and in the tables. They identify the option, they do not rate it. */
+const OPTION_COLORS = { W: "#14743a", B: "#0069a5", D: "#693cc3", A: "#b35300" };
+
+function MethodCard({ letter, name, method, children }: {
+  letter: keyof typeof OPTION_COLORS; name: string; method: Method; children?: preact.ComponentChildren;
 }) {
   return (
-    <article style={{ "--course": color }}>
+    <article style={{ "--course": OPTION_COLORS[letter] }}>
       <h3><span class="badge">{letter}</span> {name}</h3>
       {method.title && <p>{method.title}</p>}
       {children}
@@ -314,7 +318,7 @@ function EndDates({ inputs, result }: { inputs: CourseInputs; result: Interrupti
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.name}>
+              <tr key={row.name} style={row.letter ? { "--course": OPTION_COLORS[row.letter] } : undefined}>
                 <th scope="row">{row.letter && <span class="badge">{row.letter}</span>} {row.name}</th>
                 <td>{row.schedule}</td><td class="date"><b>{formatDay(row.endDate)}</b></td>
                 <td>{row.delay}</td><td>{row.bed}</td>
@@ -355,13 +359,13 @@ function Compensation({ inputs, result, intent }: { inputs: CourseInputs; result
       <EndDates inputs={inputs} result={result} />
       <section aria-label="Compensation options">
         <h2>Compensation options, in RCR order of preference</h2>
-        <article style={{ "--course": "#14743a" }}>
+        <article style={{ "--course": OPTION_COLORS.W }}>
           <h3>{LINAC_TRANSFER.title}</h3>
           <p><Rich text={LINAC_TRANSFER.text} /></p>
         </article>
-        <MethodCard letter="B" name="BID scheduling" color="#0069a5" method={bidMethod(inputs, result)} />
-        <MethodCard letter="D" name="Exact dose adjustment" color="#693cc3" method={doseMethod(inputs, result)} />
-        <MethodCard letter="A" name="Add fractions" color="#b35300" method={added}>
+        <MethodCard letter="B" name="BID scheduling" method={bidMethod(inputs, result)} />
+        <MethodCard letter="D" name="Exact dose adjustment" method={doseMethod(inputs, result)} />
+        <MethodCard letter="A" name="Add fractions" method={added}>
           {added.title && (
             <>
               <p>{LEAST_PREFERRED}</p>
@@ -379,32 +383,53 @@ function Compensation({ inputs, result, intent }: { inputs: CourseInputs; result
 
 function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: InterruptionResult; intent: Intent }) {
   const rows = [
-    { name: "No compensation", ...result.unchanged },
-    ...(intent === "radical" ? [{ name: "Dose adjustment", ...result.doseAdjustment }] : []),
-    ...(intent === "radical" && result.addedFractions ? [{ name: "Add fractions", ...result.addedFractions }] : []),
+    { letter: null, name: "No compensation", ...result.unchanged },
+    ...(intent === "radical" ? [{ letter: "D" as const, name: "Dose adjustment", ...result.doseAdjustment }] : []),
+    ...(intent === "radical" && result.addedFractions ? [{ letter: "A" as const, name: "Add fractions", ...result.addedFractions }] : []),
   ];
+  const { prescribedTumourBed: tumour, prescribedNormalBed: normal } = result;
   return (
     <section aria-label="Biologically effective dose">
-      <h2>BED of the whole course</h2>
+      <h2>BED and EQD2 of the whole course</h2>
       <div class="scroll">
-        <table>
+        <table class="doses">
           <thead>
             <tr>
-              <th scope="col">Option</th><th scope="col">After the gap</th><th scope="col">End date</th><th scope="col">T (days)</th>
-              <th scope="col">Tumour BED (Gy)</th><th scope="col">Normal tissue BED (Gy)</th>
+              <th scope="col" rowSpan={2}>Option</th><th scope="col" rowSpan={2}>T (days)</th>
+              <th scope="colgroup" colSpan={3} class="group">Tumour</th>
+              <th scope="colgroup" colSpan={3} class="group">Normal tissue</th>
+            </tr>
+            <tr>
+              {["tumour", "normal"].map((tissue) => (
+                <Fragment key={tissue}>
+                  <th scope="col" class="group">BED (Gy)</th><th scope="col">EQD2 (Gy)</th><th scope="col">Change</th>
+                </Fragment>
+              ))}
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <th scope="row"><b>Prescribed</b></th><td>–</td>
-              <td class="date">{formatDay(result.plannedEndDate)}</td><td>{result.plannedOverallTime}</td>
-              <td>{fixed(result.prescribedTumourBed, 3)}</td><td>{fixed(result.prescribedNormalBed, 3)}</td>
+            <tr class="prescribed">
+              <th scope="row">
+                <b>Prescribed</b>
+                <span class="hint">{inputs.totalFractions} × {fixed(dosePerFraction(inputs))} Gy</span>
+                <span class="hint">Ends {formatDay(result.plannedEndDate)}</span>
+              </th>
+              <td>{result.plannedOverallTime}</td>
+              <td class="group">{fixed(tumour, 3)}</td><td>{fixed(eqd2(tumour, inputs.tumourAb))}</td><td>–</td>
+              <td class="group">{fixed(normal, 3)}</td><td>{fixed(eqd2(normal, inputs.normalAb))}</td><td>–</td>
             </tr>
             {rows.map((row) => (
-              <tr key={row.name}>
-                <th scope="row">{row.name}</th><td>{row.fractions} × {fixed(row.dosePerFraction)} Gy</td>
-                <td class="date">{formatDay(row.endDate)}</td><td>{row.overallTime}</td>
-                <td>{fixed(row.tumourBed, 3)}</td><td>{fixed(row.normalBed, 3)}</td>
+              <tr key={row.name} style={row.letter ? { "--course": OPTION_COLORS[row.letter] } : undefined}>
+                <th scope="row">
+                  {row.letter && <><span class="badge">{row.letter}</span>{" "}</>}<b>{row.name}</b>
+                  <span class="hint">{row.fractions} × {fixed(row.dosePerFraction)} Gy after gap</span>
+                  <span class="hint">Ends {formatDay(row.endDate)}</span>
+                </th>
+                <td>{row.overallTime}</td>
+                <td class="group">{fixed(row.tumourBed, 3)}</td><td>{fixed(eqd2(row.tumourBed, inputs.tumourAb))}</td>
+                <td><b>{signedPercent(row.tumourBed, tumour)}</b></td>
+                <td class="group">{fixed(row.normalBed, 3)}</td><td>{fixed(eqd2(row.normalBed, inputs.normalAb))}</td>
+                <td><b>{signedPercent(row.normalBed, normal)}</b></td>
               </tr>
             ))}
           </tbody>
@@ -413,6 +438,10 @@ function BedTable({ inputs, result, intent }: { inputs: CourseInputs; result: In
       <p class="hint">
         Tumour α/β = {inputs.tumourAb} Gy, K = {inputs.kFactor} Gy/day, T_delay = {inputs.tDelay} days. Normal tissue
         α/β = {inputs.normalAb} Gy.
+      </p>
+      <p class="hint">
+        EQD2 = BED / (1 + 2 / (α/β)). Tumour values include the loss from repopulation. Change is the difference
+        from the prescription in %, and is the same for BED and EQD2.
       </p>
       <p class="hint">
         Before the gap: {inputs.deliveredFractions} × {fixed(dosePerFraction(inputs))} Gy, tumour

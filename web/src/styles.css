@@ -118,7 +118,15 @@ main > .intro + section { margin-top: -12px; }
 .badge { display: inline-block; min-width: 26px; padding: 0 6px; border-radius: 5px; background: var(--course, var(--ink)); color: #fff; font-size: 16px; font-weight: 650; text-align: center; }
 .deliver { font-size: 24px; line-height: 1.25; font-weight: 650; }
 details ul { margin-top: 8px; padding-left: 20px; }
-tbody th, th:first-child { text-align: left; }
+tbody th, tr:first-child > th:first-child { text-align: left; }
+.doses .group { padding-left: 18px; }
+.doses thead th { vertical-align: bottom; }
+.doses tbody tr { --row: var(--course, #7b8290); background: color-mix(in srgb, var(--row) 9%, #fff); }
+.doses tbody tr.prescribed { --row: var(--ink); background: none; }
+.doses tbody th { padding-left: 16px; box-shadow: inset 6px 0 var(--row); }
+.doses tbody :is(th, td) { border-bottom: 3px solid #fff; }
+.doses tbody .prescribed :is(th, td) { border-bottom: 1px solid var(--line); }
+.doses .hint { display: block; white-space: nowrap; }
 .date { white-space: nowrap; }
 @media (min-width: 641px) { .double { grid-column: span 2; } }
 
