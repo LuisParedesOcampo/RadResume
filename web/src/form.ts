@@ -15,6 +15,8 @@ export interface Form {
   totalDose: string;
   totalFractions: string;
   fractionsPerDay: 1 | 2;
+  /** One fraction with at least one free day before the next. */
+  alternateDays: boolean;
   delivered: string;
   lastFraction: string;
   restart: string;
@@ -45,7 +47,7 @@ export function initialForm(now: Day = today()): Form {
   while (!isTreatmentDay(restart)) restart++;
   return {
     ...presetFields(Object.keys(PRESETS)[0]), normalAb: "3",
-    totalDose: "60", totalFractions: "30", fractionsPerDay: 1,
+    totalDose: "60", totalFractions: "30", fractionsPerDay: 1, alternateDays: false,
     // Left for the user: any default could pass for real data, or exceed a short course.
     delivered: "",
     lastFraction: toIso(last), restart: toIso(restart), start: null,
@@ -100,7 +102,7 @@ export function readForm(form: Form) {
   const { lastFraction, delivered } = fields;
   const suggestedStart = lastFraction.value === null || delivered.value === null ? null
     : suggestStartDate(lastFraction.value, delivered.value, form.fractionsPerDay, restWeekdays,
-      new Set([...plannedHolidays, ...unplannedHolidays]));
+      new Set([...plannedHolidays, ...unplannedHolidays]), form.alternateDays ? 2 : 1);
   const start = form.start === null ? { value: suggestedStart, error: null } : readDate(form.start);
 
   const f = fields;
@@ -110,7 +112,7 @@ export function readForm(form: Form) {
     startDate: start.value, lastFractionDate: f.lastFraction.value!, restartDate: f.restart.value!,
     tumourAb: f.tumourAb.value!, kFactor: f.kFactor.value!, tDelay: f.tDelay.value!, normalAb: f.normalAb.value!,
     restWeekdays, plannedHolidays, unplannedHolidays,
-    treatOnRestDays: form.treatOnRestDays, fractionsPerDay: form.fractionsPerDay,
+    treatOnRestDays: form.treatOnRestDays, fractionsPerDay: form.fractionsPerDay, alternateDays: form.alternateDays,
   };
 
   // Not entered yet is not a mistake, so it is asked for instead of marked as an error.

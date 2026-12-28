@@ -6,6 +6,8 @@
  * days between the first and the last fraction: 35 daily fractions starting on a Monday
  * give T = 46.
  *
+ * Courses on alternate days are the one addition: engine.py does not have them.
+ *
  * Operations keep the order of the Python code, so that both give the same numbers.
  */
 import { weekday, type Day } from "./dates";
@@ -34,6 +36,7 @@ export interface CourseInputs {
   unplannedHolidays: Days; // closures the original plan did not include
   treatOnRestDays: boolean; // use rest days (weekends) after the gap
   fractionsPerDay: 1 | 2; // prescribed schedule: once or twice daily (BID)
+  alternateDays: boolean; // one fraction at a time, with at least one free day between fractions
 }
 
 /** A way of finishing the course after the gap at the prescribed fractions per day. */
@@ -48,10 +51,10 @@ export interface ScheduleOption {
   normalBedExcessPct: number; // against the prescribed whole-course BED
 }
 
-/** Finishing by the original end date with at most two fractions per day. */
+/** Finishing by the original end date with at most two fractions per day (one on alternate days). */
 export interface BidOption {
   availableDays: number;
-  bidDays: number; // days that need a second fraction; always 0 for courses already BID
+  bidDays: number; // days that need a second fraction; always 0 for courses already BID or on alternate days
   feasible: boolean;
   endDate: Day; // if not feasible, the earliest finish with two fractions on every treatment day
   tumourBedDifference: number;
@@ -84,6 +87,8 @@ export interface InterruptionResult {
 export const dosePerFraction = (inputs: CourseInputs) => inputs.totalDose / inputs.totalFractions;
 export const remainingFractions = (inputs: CourseInputs) => inputs.totalFractions - inputs.deliveredFractions;
 const allClosures = (inputs: CourseInputs): Days => new Set([...inputs.plannedHolidays, ...inputs.unplannedHolidays]);
+/** Least number of calendar days from one treatment day to the next. */
+const spacing = (inputs: CourseInputs) => (inputs.alternateDays ? 2 : 1);
 const restAfterGap = (inputs: CourseInputs): Weekdays => (inputs.treatOnRestDays ? NO_REST : inputs.restWeekdays);
 
 /** Eq(A): BED of well-spaced fractions, without repopulation. */
@@ -98,12 +103,16 @@ export const repopulationLoss = (overallTime: number, kFactor: number, tDelay: n
 export const doseForBed = (bed: number, fractions: number, alphaBeta: number) =>
   (alphaBeta / 2) * (Math.sqrt(1 + (4 * bed) / (fractions * alphaBeta)) - 1);
 
-/** The first `count` treatment days on or after `first`, one fraction per day. */
-export function treatmentDates(first: Day, count: number, restWeekdays: Weekdays, closures: Days): Day[] {
+/** The first `count` treatment days on or after `first`, at least `interval` days apart. */
+export function treatmentDates(
+  first: Day, count: number, restWeekdays: Weekdays, closures: Days, interval = 1,
+): Day[] {
   if (restWeekdays.size >= 7) throw new Error("At least one weekday must be a treatment day.");
   const dates: Day[] = [];
   for (let day = first; dates.length < count; day++) {
-    if (!restWeekdays.has(weekday(day)) && !closures.has(day)) dates.push(day);
+    if (restWeekdays.has(weekday(day)) || closures.has(day)) continue;
+    dates.push(day);
+    day += interval - 1;
   }
   return dates;
 }
@@ -114,25 +123,29 @@ export const daysFor = (fractions: number, fractionsPerDay: number) => Math.ceil
 /**
  * First fraction date if every treatment day up to `lastFraction` was used.
  * `lastFraction` itself always counts, even when it falls on a rest day.
+ * On alternate days it is the latest possible date: Tue-Thu-Mon and Wed-Fri-Mon both end on a Monday.
  */
 export function suggestStartDate(
-  lastFraction: Day, delivered: number, fractionsPerDay: number, restWeekdays: Weekdays, closures: Days,
+  lastFraction: Day, delivered: number, fractionsPerDay: number, restWeekdays: Weekdays, closures: Days, interval = 1,
 ): Day | null {
   if (restWeekdays.size >= 7) return null;
   let day = lastFraction;
   for (let i = 1; i < daysFor(delivered, fractionsPerDay); i++) {
-    do day--; while (restWeekdays.has(weekday(day)) || closures.has(day));
+    day -= interval;
+    while (restWeekdays.has(weekday(day)) || closures.has(day)) day--;
   }
   return day;
 }
 
-/** Number of treatment days from `first` to `last`, both included. */
-export function countTreatmentDays(first: Day, last: Day, restWeekdays: Weekdays, closures: Days): number {
-  let count = 0;
+/** Treatment days from `first` to `last`, both included, at least `interval` days apart. */
+function treatmentDaysBetween(first: Day, last: Day, restWeekdays: Weekdays, closures: Days, interval = 1): Day[] {
+  const days: Day[] = [];
   for (let day = first; day <= last; day++) {
-    if (!restWeekdays.has(weekday(day)) && !closures.has(day)) count++;
+    if (restWeekdays.has(weekday(day)) || closures.has(day)) continue;
+    days.push(day);
+    day += interval - 1;
   }
-  return count;
+  return days;
 }
 
 /** Reasons why the inputs cannot be calculated. Empty when they are usable. */
@@ -164,21 +177,26 @@ export function validate(inputs: CourseInputs): string[] {
 
 /**
  * Treatment days from the first to the last fraction. Those two dates always count:
- * a fraction was given, even if it was a rest day.
+ * a fraction was given, even if it was a rest day. On alternate days the pattern
+ * is counted from the first fraction, whatever weekday that was.
  */
 export function deliveredTreatmentDays(inputs: CourseInputs): Day[] {
   const closures = allClosures(inputs);
-  const days: Day[] = [];
-  for (let day = inputs.startDate!; day <= inputs.lastFractionDate; day++) {
-    const isEnd = day === inputs.startDate || day === inputs.lastFractionDate;
-    if (isEnd || (!inputs.restWeekdays.has(weekday(day)) && !closures.has(day))) days.push(day);
-  }
-  return days;
+  const { startDate, lastFractionDate: last } = inputs;
+  if (startDate === last) return [last];
+  const interval = spacing(inputs);
+  return [startDate!, ...treatmentDaysBetween(startDate! + interval, last - interval, inputs.restWeekdays, closures, interval), last];
 }
+
+/** Days of the gap on which the original plan had a fraction. */
+export const missedTreatmentDays = (inputs: CourseInputs): Day[] =>
+  treatmentDaysBetween(inputs.lastFractionDate + spacing(inputs), inputs.restartDate - 1, inputs.restWeekdays,
+    inputs.plannedHolidays, spacing(inputs));
 
 /** Treatment days after the gap for `fractions` fractions, at the prescribed rate. */
 export const remainingTreatmentDays = (inputs: CourseInputs, fractions: number): Day[] =>
-  treatmentDates(inputs.restartDate, daysFor(fractions, inputs.fractionsPerDay), restAfterGap(inputs), allClosures(inputs));
+  treatmentDates(inputs.restartDate, daysFor(fractions, inputs.fractionsPerDay), restAfterGap(inputs), allClosures(inputs),
+    spacing(inputs));
 
 /**
  * Treatment days from first to last fraction, minus the days the fractions needed.
@@ -200,7 +218,7 @@ export function calculate(inputs: CourseInputs): InterruptionResult {
   const closures = allClosures(inputs);
 
   const plannedEnd = treatmentDates(
-    startDate, daysFor(totalFractions, perDay), inputs.restWeekdays, inputs.plannedHolidays,
+    startDate, daysFor(totalFractions, perDay), inputs.restWeekdays, inputs.plannedHolidays, spacing(inputs),
   ).at(-1)!;
   const plannedTime = plannedEnd - startDate;
 
@@ -239,11 +257,14 @@ export function calculate(inputs: CourseInputs): InterruptionResult {
   const unchangedDoseDifference = (end: Day) =>
     repopulationLoss(plannedTime, kFactor, tDelay) - repopulationLoss(end - startDate, kFactor, tDelay);
 
-  const availableDays = countTreatmentDays(restartDate, plannedEnd, restAfterGap(inputs), closures);
-  const bidDays = perDay === 1 ? Math.max(0, remaining - availableDays) : 0;
-  const bidFeasible = remaining <= 2 * availableDays;
+  const availableDays = treatmentDaysBetween(
+    restartDate, plannedEnd, restAfterGap(inputs), closures, spacing(inputs)).length;
+  // A second fraction on the same day would undo the free day of an alternate-day course.
+  const canAddSecond = perDay === 1 && !inputs.alternateDays;
+  const bidDays = canAddSecond ? Math.max(0, remaining - availableDays) : 0;
+  const bidFeasible = remaining <= (inputs.alternateDays ? 1 : 2) * availableDays;
   let bidEnd: Day;
-  if (perDay === 2 || bidDays === 0) bidEnd = unchanged.endDate;
+  if (!canAddSecond || bidDays === 0) bidEnd = unchanged.endDate;
   else if (bidFeasible) bidEnd = postGapDates[availableDays - 1];
   else bidEnd = postGapDates[daysFor(remaining, 2) - 1];
 
@@ -254,8 +275,7 @@ export function calculate(inputs: CourseInputs): InterruptionResult {
   return {
     plannedEndDate: plannedEnd,
     plannedOverallTime: plannedTime,
-    missedDays: countTreatmentDays(
-      inputs.lastFractionDate + 1, restartDate - 1, inputs.restWeekdays, inputs.plannedHolidays),
+    missedDays: missedTreatmentDays(inputs).length,
     ottExtension: Math.max(0, unchanged.overallTime - plannedTime),
     prescribedTumourBed: targetTumour,
     prescribedNormalBed: targetNormal,
@@ -282,15 +302,38 @@ export function calculate(inputs: CourseInputs): InterruptionResult {
 function datesUsingRestDays(inputs: CourseInputs, plannedEnd: Day): Day[] {
   const closures = allClosures(inputs);
   const needed = daysFor(remainingFractions(inputs), inputs.fractionsPerDay);
-  const everyDay = treatmentDates(inputs.restartDate, needed, NO_REST, closures);
+  const everyDay = treatmentDates(inputs.restartDate, needed, NO_REST, closures, spacing(inputs));
   if (everyDay.at(-1)! > plannedEnd) return everyDay;
 
-  const openDays = treatmentDates(
-    inputs.restartDate, countTreatmentDays(inputs.restartDate, plannedEnd, NO_REST, closures), NO_REST, closures);
+  const openDays = treatmentDaysBetween(inputs.restartDate, plannedEnd, NO_REST, closures);
+  if (inputs.alternateDays) return fewestRestDays(openDays, needed, inputs.restWeekdays);
   const workingDays = openDays.filter((day) => !inputs.restWeekdays.has(weekday(day)));
   const restDays = openDays.filter((day) => inputs.restWeekdays.has(weekday(day)));
   return [...workingDays.slice(0, needed), ...restDays.slice(0, Math.max(0, needed - workingDays.length))]
     .sort((a, b) => a - b);
+}
+
+/** `count` of the `openDays`, never two in a row, with as few rest days as possible and then the earliest end. */
+function fewestRestDays(openDays: Day[], count: number, restWeekdays: Weekdays): Day[] {
+  type Plan = { days: Day[]; restDays: number };
+  // best[n]: the best n days among those seen so far. `previous` is the same without the last day seen.
+  let best: (Plan | undefined)[] = [{ days: [], restDays: 0 }];
+  let previous = best;
+  let lastDay = -Infinity;
+  for (const day of openDays) {
+    const earlier = day - lastDay >= 2 ? best : previous;
+    const next = [...best];
+    for (let n = 1; n <= count; n++) {
+      const before = earlier[n - 1];
+      if (!before) break;
+      const restDays = before.restDays + (restWeekdays.has(weekday(day)) ? 1 : 0);
+      if (!best[n] || restDays < best[n]!.restDays) next[n] = { days: [...before.days, day], restDays };
+    }
+    previous = best;
+    best = next;
+    lastDay = day;
+  }
+  return best[count]!.days;
 }
 
 /**

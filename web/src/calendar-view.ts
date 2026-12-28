@@ -1,7 +1,7 @@
 /** Month calendars of the course, the interruption and the restart. Port of calendar_view.py. */
 import { formatDay, toIso, weekday, type Day } from "./dates";
 import {
-  deliveredTreatmentDays, remainingFractions, remainingTreatmentDays, type CourseInputs, type InterruptionResult,
+  deliveredTreatmentDays, missedTreatmentDays, remainingFractions, remainingTreatmentDays, type CourseInputs, type InterruptionResult,
 } from "./engine";
 import type { RecoveryOption } from "./recovery-options";
 
@@ -56,6 +56,7 @@ export const canDraw = (inputs: CourseInputs): boolean =>
 export function dayStatuses(inputs: CourseInputs, result: InterruptionResult | null): Map<Day, Status> {
   const treated = new Set(deliveredTreatmentDays(inputs));
   const remaining = new Set(result ? remainingTreatmentDays(inputs, remainingFractions(inputs)) : []);
+  const missed = new Set(missedTreatmentDays(inputs));
   const end = Math.max(inputs.restartDate, ...remaining);
 
   const statuses = new Map<Day, Status>();
@@ -63,8 +64,7 @@ export function dayStatuses(inputs: CourseInputs, result: InterruptionResult | n
     if (day <= inputs.lastFractionDate) {
       statuses.set(day, treated.has(day) ? "treated" : "closed");
     } else if (day < inputs.restartDate) {
-      const isPlanned = !inputs.restWeekdays.has(weekday(day)) && !inputs.plannedHolidays.has(day);
-      statuses.set(day, isPlanned ? "missed" : "closed");
+      statuses.set(day, missed.has(day) ? "missed" : "closed");
     } else {
       statuses.set(day, remaining.has(day) ? "remaining" : "closed");
     }
@@ -96,7 +96,9 @@ export function buildCalendar(
     const ending = options.filter((o) => o.endDate === day);
     const status = statuses.get(day);
     const labels = [...names.map((name) => MILESTONE_LABELS[name]), ...ending.map((o) => `${o.name} ends`)];
-    if (labels.length === 0 && status) labels.push(STATUS_LABELS[status]);
+    if (labels.length === 0 && status) {
+      labels.push(status === "closed" && inputs.alternateDays ? "No treatment" : STATUS_LABELS[status]);
+    }
     const classes: string[] = [status ?? "outside", ...names];
     // A date that already has an outline of its own keeps it and only gets the letter.
     if (ending.length > 0 && !names.includes("planned-end") && !names.includes("new-end")) classes.push("option");

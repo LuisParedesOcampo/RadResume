@@ -40,6 +40,13 @@ export function restDayWarning(inputs: CourseInputs): Message[] {
     + "Check it, unless the patient was treated that day.")] : [];
 }
 
+/** The restart of an alternate-day course right after the last fraction. */
+export function alternateDayWarning(inputs: CourseInputs): Message[] {
+  return inputs.alternateDays && inputs.restartDate - inputs.lastFractionDate === 1
+    ? [message("warning", "The restart date is the day after the last fraction. A course on alternate days leaves at "
+      + "least one free day between fractions. Check the dates.")] : [];
+}
+
 /** The size of the delay, and dates that do not match the fractions delivered. */
 export function delaySummary(inputs: CourseInputs, result: InterruptionResult): Message[] {
   const messages = result.missedDays === 0 && result.ottExtension === 0
@@ -107,6 +114,11 @@ export function bidMethod(inputs: CourseInputs, result: InterruptionResult): Met
   const planned = formatDay(result.plannedEndDate);
   const only = (kind: Kind, text: string): Method => ({ messages: [message(kind, text)] });
 
+  if (inputs.alternateDays) {
+    return bid.feasible
+      ? only("success", "The remaining fractions fit before the original end date on alternate days. BID scheduling is not required.")
+      : only("info", `**Not offered for alternate-day courses:** two fractions on the same day would remove the free day between fractions. ${remaining} fractions remain, and ${bid.availableDays} fit on alternate days until the original end date (${planned}). Evaluate the other options.`);
+  }
   if (inputs.fractionsPerDay === 2) {
     return bid.feasible
       ? only("success", "The remaining fractions fit before the original end date at the prescribed two fractions per day.")
@@ -123,7 +135,7 @@ export function bidMethod(inputs: CourseInputs, result: InterruptionResult): Met
 }
 
 const finishing = (inputs: CourseInputs, result: InterruptionResult, end: Day, time: number) =>
-  `${inputs.fractionsPerDay === 1 ? "One fraction" : "Two fractions"} per treatment day, finishing ${formatDay(end)}. `
+  `${inputs.alternateDays ? "One fraction on alternate days" : `${inputs.fractionsPerDay === 1 ? "One fraction" : "Two fractions"} per treatment day`}, finishing ${formatDay(end)}. `
   + `Overall treatment time: ${time} days (prescribed: ${result.plannedOverallTime}).`;
 
 export function doseMethod(inputs: CourseInputs, result: InterruptionResult): Method {
