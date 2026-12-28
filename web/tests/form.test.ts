@@ -20,10 +20,64 @@ describe("first fraction date", () => {
   });
 });
 
+describe("last fraction date", () => {
+  const last = (changes: Partial<Form>) =>
+    toIso(readForm({ ...form, lastFraction: null, start: "2026-11-30", ...changes }).lastFraction.value!);
+
+  it("is calculated from an entered first date, the schedule and the holidays", () => {
+    expect(last({})).toBe("2026-12-11");
+    expect(last({ fractionsPerDay: 2 })).toBe("2026-12-04");
+    expect(last({ alternateDays: true })).toBe("2026-12-21");
+    expect(last({ alternateDays: true, start: "2026-12-01", delivered: "3" })).toBe("2026-12-07");
+    expect(last({ holidays: [{ date: "2026-12-08", planned: true }] })).toBe("2026-12-14");
+    expect(last({ start: "2026-11-28", delivered: "2" })).toBe("2026-11-30"); // treated on a Saturday
+    expect(last({ delivered: "1" })).toBe("2026-11-30");
+  });
+  it("gives back the first date it came from", () => {
+    for (let n = 1; n <= 40; n++) {
+      for (const fractionsPerDay of [1, 2] as const) {
+        const changes = { delivered: String(n), fractionsPerDay };
+        expect(start({ ...changes, lastFraction: last(changes) })).toBe("2026-11-30");
+      }
+    }
+  });
+  it("is the default one until a date is entered", () => {
+    const read = readForm({ ...form, lastFraction: null });
+    expect(toIso(read.lastFraction.value!)).toBe("2026-12-11");
+    expect(read).toMatchObject({ isLastCalculated: false, areBothEntered: false });
+  });
+  it("waits for the fractions delivered and a valid first date", () => {
+    for (const changes of [{ delivered: "" }, { start: "" }]) {
+      const read = readForm({ ...form, lastFraction: null, start: "2026-11-30", ...changes });
+      expect(read.lastFraction).toEqual({ value: null, error: null });
+      expect(read.inputs).toBeNull();
+    }
+  });
+  it("is reported when it is later than today", () => {
+    const changed = { ...form, lastFraction: null, start: "2026-12-07" }; // ends on Friday 18
+    expect(readForm(changed, day("2026-12-17")).isLastInFuture).toBe(true);
+    expect(readForm(changed, day("2026-12-18")).isLastInFuture).toBe(false);
+  });
+  it("does not fail without treatment days", () => {
+    expect(readForm({ ...form, lastFraction: null, start: "2026-11-30", restWeekdays: [0, 1, 2, 3, 4, 5, 6] }).inputs)
+      .not.toBeNull();
+  });
+});
+
+it("keeps two entered dates and counts the days that do not match the fractions", () => {
+  const both = (startDate: string) => readForm({ ...form, start: startDate });
+  for (const [startDate, mismatch] of [["2026-11-30", 0], ["2026-11-26", 2], ["2026-12-02", -2]] as const) {
+    const read = both(startDate);
+    expect([toIso(read.start.value!), toIso(read.lastFraction.value!)]).toEqual([startDate, "2026-12-11"]);
+    expect(read).toMatchObject({ areBothEntered: true, mismatch });
+  }
+  expect(both("2026-12-20").mismatch).toBe(0); // in the wrong order: the result panel explains it
+});
+
 describe("fractions delivered", () => {
   it("start empty, and are asked for without an error or a calculated date", () => {
     const read = readForm(initialForm(day("2026-12-11")));
-    expect(read).toMatchObject({ inputs: null, suggestedStart: null, deliveredError: null, isOnlyDeliveredMissing: true });
+    expect(read).toMatchObject({ inputs: null, deliveredError: null, isOnlyDeliveredMissing: true });
     expect(read.start).toEqual({ value: null, error: null });
   });
   it("do not hide other fields that need correcting", () => {

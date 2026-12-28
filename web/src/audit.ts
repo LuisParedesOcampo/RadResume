@@ -20,6 +20,7 @@ export interface AuditCase {
   site: string;
   category: number;
   isStartEntered: boolean; // the first fraction date was typed, not calculated
+  isLastCalculated?: boolean; // the last fraction date was calculated from the first one
   today: Day;
 }
 
@@ -60,7 +61,7 @@ No dose calculation: insufficient clinical data (RCR §5.5)
 }
 
 export function buildAuditRecord(auditCase: AuditCase): string {
-  const { inputs, result, site, category, isStartEntered, today } = auditCase;
+  const { inputs, result, site, category, isStartEntered, isLastCalculated, today } = auditCase;
   const preset = PRESETS[site];
   const isEdited = category !== preset.category || inputs.tumourAb !== preset.tumourAb
     || inputs.kFactor !== preset.kFactor || inputs.tDelay !== preset.tDelay;
@@ -93,7 +94,7 @@ Planned OTT         : ${result.plannedOverallTime} days
 
 INTERRUPTION DETAILS
 First fraction date : ${toIso(inputs.startDate!)} (${isStartEntered ? "entered by the user" : "calculated from the last fraction"})
-Last fraction date  : ${toIso(inputs.lastFractionDate)}
+Last fraction date  : ${toIso(inputs.lastFractionDate)}${isLastCalculated ? " (calculated from the first fraction)" : ""}
 Planned restart     : ${toIso(inputs.restartDate)}
 Calendar gap        : ${inputs.restartDate - inputs.lastFractionDate} days
 Fractions delivered : ${inputs.deliveredFractions} / ${inputs.totalFractions}
