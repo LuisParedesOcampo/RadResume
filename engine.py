@@ -14,6 +14,7 @@ from datetime import date, timedelta
 SATURDAY, SUNDAY = 5, 6
 ONE_DAY = timedelta(days=1)
 MAX_BID_DOSE = 2.2  # Gy per fraction, RCR Section 5.2
+BED_TOLERANCE = 1e-9  # Gy. Smaller differences are floating-point rounding, not a loss of BED
 
 
 @dataclass(frozen=True)
@@ -261,7 +262,7 @@ def calculate(inputs: CourseInputs) -> InterruptionResult:
     unchanged = option(remaining, dose)
 
     # Same number of fractions, higher dose per fraction. Never propose a lower dose.
-    if unchanged.tumour_bed_difference < 0:
+    if unchanged.tumour_bed_difference < -BED_TOLERANCE:
         needed = physical_bed(remaining, dose, inputs.tumour_ab) - unchanged.tumour_bed_difference
         adjusted = option(remaining, dose_for_bed(needed, remaining, inputs.tumour_ab))
     else:
@@ -358,6 +359,6 @@ def _closest_added_fractions(option, remaining: int, maximum: int, dose: float) 
         gap = round(abs(candidate.tumour_bed_difference), 6)
         if best is None or gap < round(abs(best.tumour_bed_difference), 6):
             best = candidate
-        if candidate.tumour_bed_difference >= -1e-9:
+        if candidate.tumour_bed_difference >= -BED_TOLERANCE:
             return best
     return None

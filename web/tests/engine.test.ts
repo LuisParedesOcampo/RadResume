@@ -55,6 +55,13 @@ describe("against engine.py", () => {
   });
 });
 
+it("proposes no dose change without a loss of BED", () => {
+  for (const c of cases.filter((c: any) => c.result && c.result.ott_extension === 0)) {
+    const result = calculate(toInputs(c.inputs));
+    expect(result.doseAdjustment, c.name).toBe(result.unchanged);
+  }
+});
+
 describe("values printed in RCR Appendix B", () => {
   it("prescription: 46 days, 67.8 Gy tumour BED, 116.7 Gy normal tissue BED", () => {
     const result = caseNamed("no gap");

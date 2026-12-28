@@ -133,6 +133,15 @@ def test_bid_needs_enough_days(remaining, feasible):
     assert result.bid.feasible is feasible
 
 
+@pytest.mark.parametrize("delivered", range(2, 35))
+def test_no_delay_means_no_dose_change(delivered):
+    # The BED before and after the gap can differ from the planned one by rounding alone.
+    days = engine.treatment_dates(MONDAY, delivered + 1, {engine.SATURDAY, engine.SUNDAY}, set())
+    result = engine.calculate(rcr_case(delivered, days[-2], days[-1]))
+    assert result.ott_extension == 0
+    assert result.dose_adjustment is result.unchanged
+
+
 def test_added_fractions_pay_for_their_own_days():
     added = engine.calculate(rcr_case(30, day(6, 4), day(8, 0))).added_fractions
     assert added.fractions == 10
