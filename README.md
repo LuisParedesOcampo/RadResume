@@ -14,7 +14,7 @@ Unscheduled interruptions in radical radiotherapy allow tumour cells to repopula
 
 🚀 **Open RadResume: <https://radresume.pages.dev/>**
 
-It is free, needs no account and runs entirely in your browser: the cases you enter are not sent or stored anywhere. The source is in [`web/`](web/).
+It is free, needs no account and runs entirely in your browser: the cases you enter are not sent or stored anywhere. Google Analytics counts visits and does not receive case data. The source is in [`web/`](web/).
 
 The original Streamlit version is still available at <https://radresume.streamlit.app/>. Both give the same results, which is checked automatically on every change.
 

@@ -46,4 +46,6 @@ The site is published at <https://radresume.pages.dev/> by the Cloudflare Pages 
 
 ## Security
 
-`public/_headers` sets the security headers used by Cloudflare. The page can only load code from itself and only connect to itself, so nothing entered in the form can be sent elsewhere. Everything in `web/` is public once published.
+`public/_headers` sets the security headers used by Cloudflare. The page can only load code from itself and Google Analytics, and can only connect to them, so adding any other external service requires adding its address there.
+
+Visits to the published address are counted with Google Analytics (`ANALYTICS_ID` and `ANALYTICS_HOST` in `src/config.ts`). Previews, forks and local runs are not counted, and nothing entered in the form is sent. Everything in `web/` is public once published.
