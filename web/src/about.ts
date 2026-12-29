@@ -4,13 +4,16 @@
  * visitors, below the calculator. The table comes from the same presets the calculator uses.
  */
 import { GUIDELINE_URL, REPOSITORY_URL } from "./config";
-import { PRESETS } from "./presets";
+import { LAST_REVIEWED, PRESETS } from "./presets";
 
 const escape = (text: string | number) =>
   String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const link = (url: string, text: string) => `<a href="${escape(url)}" target="_blank" rel="noopener">${escape(text)}</a>`;
 const question = (title: string, body: string) =>
   `<details>\n<summary><h3>${title}</h3></summary>\n${body.trim()}\n</details>`;
+
+const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`)
+  .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** The custom entry of the calculator is only a starting point, not values for a site. */
 const CUSTOM = "Custom Configuration";
@@ -58,6 +61,8 @@ not advised. 5 days may not always be harmful, but no safe limit has been establ
 ${question("Which K, T_delay and α/β values does it suggest?", `
 <p>These are starting values, not recommendations, and all of them can be edited. The RCR guideline only gives K and
 T_delay for head and neck. The last columns show how well each K is supported and its sources.</p>
+<p><b>Last literature review:</b> <time datetime="${LAST_REVIEWED}">${longDate(LAST_REVIEWED)}</time>. The published
+evidence for these values is reviewed every month.</p>
 <div class="scroll"><table class="presets">
 <thead><tr><th scope="col">Treatment site</th><th scope="col">RCR category</th><th scope="col">Tumour α/β (Gy)</th>
 <th scope="col">K (Gy/day, BED)</th><th scope="col">T_delay (days)</th><th scope="col">Evidence for K</th>

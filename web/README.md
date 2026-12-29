@@ -21,6 +21,7 @@ npm run build    # production files in web/dist
 `scripts/export_reference.py` exports data and results from the Python code, and the web tests compare against them:
 
 - `src/data/presets.json`: suggested parameters, evidence and sources, taken from `presets.py`. Do not edit it by hand.
+- `src/data/presets-review.json`: date of the last literature review of those values, shown with the table on the page. Change it only after a real review, even if no value changes.
 - `tests/fixtures/engine.json`: results of `engine.py` and `recovery_options.py` for the four worked examples of RCR Appendix B, calendar edge cases (weekends, holidays, new year, leap day, twice-daily courses) and 500 random cases.
 - `tests/fixtures/calendar.json`: every day drawn by `calendar_view.py`, with its colours, labels and letters, and the key of the calendar.
 - `tests/fixtures/app.json`: messages, tables and audit record of the Streamlit app for 100 cases, compared word by word (without emojis).
