@@ -15,7 +15,7 @@ from dataclasses import dataclass
 # How well the K value is supported.
 CLINICAL = "Clinical data for this tumour"
 LIMITED = "Limited or conflicting clinical data"
-ASSUMED = "No published K found: assumed value"
+ASSUMED = "No peer-reviewed K found: assumed value"
 NOT_APPLICABLE = "Not applicable"
 
 
@@ -63,6 +63,9 @@ VOGELIUS_2020 = Source("Vogelius & Bentzen, 14-trial meta-analysis", "https://pm
 SUWINSKI_1998 = Source("Suwinski 1998", "https://pubmed.ncbi.nlm.nih.gov/9869214")
 SUWINSKI_2007 = Source("Suwinski 2007", "https://www.osti.gov/biblio/21039583")
 TAI = Source("Tai 2008", "https://www.osti.gov/biblio/21039806")
+SCLC_2026 = Source("SCLC survival analysis 2026 (preprint, not peer reviewed)",
+                   "https://www.medrxiv.org/content/10.64898/2026.06.11.26355440v1.full.pdf")
+HCC_2026 = Source("HCC α/β analysis 2026", "https://www.sciencedirect.com/science/article/pii/S0360301626000088")
 NING = Source("Ning 1997 (abstract)",
               "https://acsjournals.onlinelibrary.wiley.com/doi/full/10.1002/%28SICI%291097-0142%2819971215%2980:12+%3C2519::AID-CNCR26%3E3.0.CO;2-E")
 
@@ -84,8 +87,10 @@ PRESETS = {
         (HUNTER, NSCLC_2022)),
     "Lung (SCLC, once-daily)": Preset(
         1, 10.0, 0.9, 28, ASSUMED,
-        "RCR lists it as Category 1 but gives no K. Head & Neck values are used by analogy.",
-        (RCR,)),
+        "RCR lists it as Category 1 but gives no K. Head & Neck values are used by analogy. A 2026 preprint, not peer "
+        "reviewed, estimated a K above 1.6 Gy/day (95% CI) starting after about 4–5 weeks. It was fitted to 2-year "
+        "overall survival and reached the upper limit of the fit (2.0 Gy/day), so it is not used here.",
+        (RCR, SCLC_2026)),
     "Oesophagus (SCC / Adenocarcinoma)": Preset(
         1, 10.0, 0.7, 28, LIMITED,
         "0.59 Gy/day lost (95% CI 0.18–0.99), taken as EQD2, which is a K of about 0.71. The same study estimated "
@@ -122,8 +127,9 @@ PRESETS = {
     "Liver (HCC, standard fractionation)": Preset(
         2, 15.0, 0.5, 0, LIMITED,
         "Calculated from one clinical model: α/β = 15 Gy, α = 0.010 per Gy and a doubling time of 128 days give a K of "
-        "about 0.54. No onset time is reported.",
-        (TAI,)),
+        "about 0.54. No onset time is reported. A 2026 analysis, mostly of hypofractionated treatments, found no "
+        "significant effect of treatment time, and an α/β that was high but very uncertain.",
+        (TAI, HCC_2026)),
     "Kidney (RCC)": Preset(
         2, 3.0, 0.2, 0, ASSUMED,
         "α/β of 2.6–6.9 Gy measured in cell lines. No published K or T_delay was found.",

@@ -63,16 +63,16 @@ These are starting values, not recommendations. The RCR guideline only gives K a
 | Head & Neck (SCC) | 1 | 10 | 0.9 | 28 | Clinical data for this tumour |
 | Cervix (SCC) | 1 | 10 | 0.9 | 19 | Clinical data for this tumour |
 | Lung (NSCLC) | 1 | 10 | 0.5 | 20 | Limited or conflicting clinical data |
-| Lung (SCLC, once-daily) | 1 | 10 | 0.9 | 28 | No published K found: assumed value |
+| Lung (SCLC, once-daily) | 1 | 10 | 0.9 | 28 | No peer-reviewed K found: assumed value |
 | Oesophagus (SCC / Adenocarcinoma) | 1 | 10 | 0.7 | 28 | Limited or conflicting clinical data |
-| Anus / Skin / Vulva / Vagina (SCC) | 1 | 10 | 0.9 | 28 | No published K found: assumed value |
+| Anus / Skin / Vulva / Vagina (SCC) | 1 | 10 | 0.9 | 28 | No peer-reviewed K found: assumed value |
 | Bladder | 1 | 10 | 0.4 | 35 | Clinical data for this tumour |
 | Breast | 2 | 3.5 | 0.6 | 21 | Limited or conflicting clinical data |
 | Prostate | 2 | 1.6 | 0.5 | 31 | Limited or conflicting clinical data |
 | Rectum | 2 | 10 | 0.4 | 0 | Limited or conflicting clinical data |
-| Stomach / Colon / Pancreas | 2 | 10 | 0.4 | 21 | No published K found: assumed value |
+| Stomach / Colon / Pancreas | 2 | 10 | 0.4 | 21 | No peer-reviewed K found: assumed value |
 | Liver (HCC, standard fractionation) | 2 | 15 | 0.5 | 0 | Limited or conflicting clinical data |
-| Kidney (RCC) | 2 | 3 | 0.2 | 0 | No published K found: assumed value |
+| Kidney (RCC) | 2 | 3 | 0.2 | 0 | No peer-reviewed K found: assumed value |
 | Palliative Intent (Category 3) | 3 | 10 | 0 | 0 | Not applicable |
 
 K is a loss of **BED** per day. Many papers report the loss in 2 Gy fractions (EQD2) instead: K = EQD2 loss × (1 + 2 / (α/β)).

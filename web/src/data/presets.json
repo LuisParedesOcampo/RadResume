@@ -1,5 +1,5 @@
 {
-  "assumed": "No published K found: assumed value",
+  "assumed": "No peer-reviewed K found: assumed value",
   "presets": {
     "Head & Neck (SCC)": {
       "category": 1,
@@ -60,12 +60,16 @@
       "tumourAb": 10.0,
       "kFactor": 0.9,
       "tDelay": 28,
-      "evidence": "No published K found: assumed value",
-      "basis": "RCR lists it as Category 1 but gives no K. Head & Neck values are used by analogy.",
+      "evidence": "No peer-reviewed K found: assumed value",
+      "basis": "RCR lists it as Category 1 but gives no K. Head & Neck values are used by analogy. A 2026 preprint, not peer reviewed, estimated a K above 1.6 Gy/day (95% CI) starting after about 4–5 weeks. It was fitted to 2-year overall survival and reached the upper limit of the fit (2.0 Gy/day), so it is not used here.",
       "sources": [
         {
           "label": "RCR 2019, 4th edition",
           "url": "https://www.rcr.ac.uk/system/files/publication/field_publication_files/bfco191_radiotherapy-treatment-interruptions_0.pdf"
+        },
+        {
+          "label": "SCLC survival analysis 2026 (preprint, not peer reviewed)",
+          "url": "https://www.medrxiv.org/content/10.64898/2026.06.11.26355440v1.full.pdf"
         }
       ]
     },
@@ -92,7 +96,7 @@
       "tumourAb": 10.0,
       "kFactor": 0.9,
       "tDelay": 28,
-      "evidence": "No published K found: assumed value",
+      "evidence": "No peer-reviewed K found: assumed value",
       "basis": "RCR lists these as Category 1 but gives no K. Head & Neck SCC values are used by analogy.",
       "sources": [
         {
@@ -194,7 +198,7 @@
       "tumourAb": 10.0,
       "kFactor": 0.4,
       "tDelay": 21,
-      "evidence": "No published K found: assumed value",
+      "evidence": "No peer-reviewed K found: assumed value",
       "basis": "No site-specific K or T_delay was found. These are the values used in earlier versions of RadResume.",
       "sources": []
     },
@@ -204,11 +208,15 @@
       "kFactor": 0.5,
       "tDelay": 0,
       "evidence": "Limited or conflicting clinical data",
-      "basis": "Calculated from one clinical model: α/β = 15 Gy, α = 0.010 per Gy and a doubling time of 128 days give a K of about 0.54. No onset time is reported.",
+      "basis": "Calculated from one clinical model: α/β = 15 Gy, α = 0.010 per Gy and a doubling time of 128 days give a K of about 0.54. No onset time is reported. A 2026 analysis, mostly of hypofractionated treatments, found no significant effect of treatment time, and an α/β that was high but very uncertain.",
       "sources": [
         {
           "label": "Tai 2008",
           "url": "https://www.osti.gov/biblio/21039806"
+        },
+        {
+          "label": "HCC α/β analysis 2026",
+          "url": "https://www.sciencedirect.com/science/article/pii/S0360301626000088"
         }
       ]
     },
@@ -217,7 +225,7 @@
       "tumourAb": 3.0,
       "kFactor": 0.2,
       "tDelay": 0,
-      "evidence": "No published K found: assumed value",
+      "evidence": "No peer-reviewed K found: assumed value",
       "basis": "α/β of 2.6–6.9 Gy measured in cell lines. No published K or T_delay was found.",
       "sources": [
         {
