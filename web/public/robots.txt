@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://radresume.pages.dev/sitemap.xml

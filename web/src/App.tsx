@@ -3,7 +3,7 @@ import { useMemo, useState } from "preact/hooks";
 import { AUDIT_FILE_NAME, buildAuditRecord } from "./audit";
 import { Calendar } from "./Calendar";
 import { Check, Field, Notices, Rich } from "./components";
-import { GUIDELINE_URL, RADCOMP_URL, REPOSITORY_URL } from "./config";
+import { GUIDELINE_URL, RADCOMP_URL } from "./config";
 import { formatDay, today, toIso } from "./dates";
 import {
   calculate, dosePerFraction, eqd2, remainingFractions, validate, type CourseInputs, type InterruptionResult,
@@ -531,36 +531,6 @@ export function App() {
           </>
         )}
       </main>
-
-      <footer>
-        <p>
-          <b>Notice:</b> This software is intended for <b>educational and research purposes only</b>. It is not a
-          medical device and has not been cleared by any regulatory body (FDA, CE, etc.) for clinical use.
-        </p>
-        <p>
-          <b>Responsibility:</b> The user assumes all responsibility for the interpretation and clinical application of
-          the results provided by this tool.
-        </p>
-        <p>
-          <b>Verification:</b> Calculations must be independently verified by a certified Medical Physicist or Radiation
-          Oncologist before any clinical decision.
-        </p>
-        <p>
-          <b>Schedule:</b> Any change to fractionation or dose schedule must be authorised and justified by the
-          prescribing practitioner, in accordance with IR(ME)R 2017 (RCR Section 7.2).
-        </p>
-        <p>
-          <b>Liability:</b> The developers of RadResume shall not be held liable for any damages, clinical errors, or
-          consequences arising from the use or misuse of this software.
-        </p>
-        <p><i>By using this application, you acknowledge and agree to these terms.</i></p>
-        <p>
-          All calculations run in your browser. The cases you enter are not sent or stored anywhere. Visits are
-          counted with Google Analytics. Developed by{" "}
-          <a href="https://www.linkedin.com/in/lfparedes1/" target="_blank" rel="noopener">Luis Fernando Paredes</a>,
-          clinical medical physicist. <a href={REPOSITORY_URL} target="_blank" rel="noopener">Source code</a>
-        </p>
-      </footer>
     </>
   );
 }
