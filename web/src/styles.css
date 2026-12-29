@@ -163,3 +163,14 @@ tbody th, tr:first-child > th:first-child { text-align: left; }
 button.primary { background: var(--ink); color: #fff; }
 button.primary:hover { background: #3a3f4b; }
 pre { margin: 8px 0 0; padding: 14px 16px; border-radius: 6px; background: var(--wash); font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+
+/* "About RadResume", written into index.html by about.ts */
+noscript { display: block; max-width: 1320px; margin: auto; padding: 16px var(--gutter) 0; }
+#about { display: grid; gap: 4px; max-width: 1320px; margin: auto; padding: 24px var(--gutter) 40px; }
+#about > p { max-width: 75ch; margin-bottom: 8px; }
+#about summary h3 { display: inline; font-size: 17px; font-weight: 550; }
+#about details > :is(p, ul, ol, .scroll) { margin: 8px 0; }
+#about :is(ul, ol) { max-width: 75ch; padding-left: 24px; }
+.formula { padding: 10px 14px; border-radius: 6px; background: var(--wash); overflow-wrap: break-word; }
+.presets :is(th, td) { text-align: left; vertical-align: top; }
+.presets td:nth-last-child(-n + 2) { min-width: 180px; }

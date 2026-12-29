@@ -44,6 +44,10 @@ The site is published at <https://radresume.pages.dev/> by the Cloudflare Pages 
 | Build command | `npm run build` |
 | Build output directory | `dist` |
 
+## Search engines and AI assistants
+
+The calculator needs JavaScript, which many crawlers do not run. The build therefore writes the "About RadResume" section and the footer (`src/about.ts`) into `index.html` as plain HTML. Its table of suggested values comes from `src/data/presets.json`. The title, description, preview image and structured data are in `index.html`, and `public/` has `robots.txt` and `sitemap.xml`. If the address of the site changes, update it in those files and in `src/config.ts`.
+
 ## Security
 
 `public/_headers` sets the security headers used by Cloudflare. The page can only load code from itself and Google Analytics, and can only connect to them, so adding any other external service requires adding its address there.
