@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { aboutHtml } from "../src/about";
 import { ANALYTICS_HOST } from "../src/config";
 import { calculate } from "../src/engine";
-import { PRESETS } from "../src/presets";
+import { LAST_REVIEWED, PRESETS } from "../src/presets";
 import { day } from "./helpers";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -25,6 +25,12 @@ test("the worked example matches the engine", () => {
 
 test("every suggested site is listed, without the custom entry", () => {
   expect(aboutHtml().match(/<tr><th scope="row">/g)).toHaveLength(Object.keys(PRESETS).length - 1);
+});
+
+test("the table shows the date of the last literature review", () => {
+  expect(new Date(`${LAST_REVIEWED}T00:00:00Z`).toISOString().slice(0, 10)).toBe(LAST_REVIEWED);
+  const [, shown] = aboutHtml().match(new RegExp(`<time datetime="${LAST_REVIEWED}">(.*?)</time>`))!;
+  expect(shown).toMatch(/^\d{1,2} [A-Z][a-z]+ \d{4}$/);
 });
 
 test("the page has the place for the text, and one public address everywhere", () => {
