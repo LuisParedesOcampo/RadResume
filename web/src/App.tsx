@@ -555,7 +555,8 @@ export function App() {
         </p>
         <p><i>By using this application, you acknowledge and agree to these terms.</i></p>
         <p>
-          All calculations run in your browser. The cases you enter are not sent or stored anywhere. Developed by{" "}
+          All calculations run in your browser. The cases you enter are not sent or stored anywhere. Visits are
+          counted with Google Analytics. Developed by{" "}
           <a href="https://www.linkedin.com/in/lfparedes1/" target="_blank" rel="noopener">Luis Fernando Paredes</a>,
           clinical medical physicist. <a href={REPOSITORY_URL} target="_blank" rel="noopener">Source code</a>
         </p>
